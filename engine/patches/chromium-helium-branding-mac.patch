@@ -1,6 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-only
+
 --- a/chrome/browser/helium_flag_choices.h
 +++ b/chrome/browser/helium_flag_choices.h
-@@ -35,20 +35,20 @@
+@@ -38,22 +38,22 @@
  constexpr const char kEnableCacheEncryptionCommandLine[] =
      "enable-cache-encryption";
  
@@ -19,6 +21,8 @@
 -    "helium-split-clienthello";
 +    "ardia-split-clienthello";
  
+ constexpr const char kHeliumUnifiedTabStripCommandLine[] = "unified-tab-strip";
+ 
  constexpr const char kHeliumNativeFrameMaterialsCommandLine[] =
 -    "helium-native-frame-materials";
 +    "ardia-native-frame-materials";
@@ -30,7 +34,7 @@
  #endif /* CHROME_BROWSER_HELIUM_FLAG_CHOICES_H_ */
 --- a/chrome/browser/helium_flag_entries.h
 +++ b/chrome/browser/helium_flag_entries.h
-@@ -10,21 +10,14 @@
+@@ -10,25 +10,14 @@
      {helium::kEnergySaverFrameRateCommandLine,
       "Maximum frame rate for Energy Saver",
       "Configures the frame rate the browser is throttled to when Energy Saver "
@@ -50,13 +54,17 @@
 -     "Overrides the default URL for fetching updates. Should be used only for "
 -     "testing. Helium flag.",
 -     kOsDesktop, STRING_VALUE_TYPE(helium::kUpdateServerUrlCommandLine, "")},
+-    {helium::kComponentServerUrlCommandLine, "Component update server URL",
+-     "Overrides the default URL for fetching component updates, such as "
+-     "opencrlset. Should be used only for testing. Helium flag.",
+-     kOsDesktop, STRING_VALUE_TYPE(helium::kComponentServerUrlCommandLine, "")},
      {helium::kMiddleClickAutoscrollCommandLine, "Middle Click Autoscroll",
 -     "Enables autoscroll on middle click. Helium flag, Chromium feature.",
 +     "Enables autoscroll on middle click. Ardia flag, Chromium feature.",
       kOsDesktop,
       FEATURE_VALUE_TYPE(blink::features::kHeliumMiddleClickAutoscroll)},
  #if BUILDFLAG(ENTERPRISE_CACHE_ENCRYPTION)
-@@ -33,42 +26,42 @@
+@@ -37,46 +26,42 @@
       "Encrypts the HTTP cache on disk via a key stored by the operating "
       "system. On Linux, falls back to a plain key if no secure keystore is "
       "available. Beware, toggling this feature will clear the cache. "
@@ -95,6 +103,10 @@
 -     "`navigator.hardwareConcurrency` in a reasonable range. Helium flag.",
 +     "`navigator.hardwareConcurrency` in a reasonable range. Ardia flag.",
       kOsAll, FEATURE_VALUE_TYPE(blink::features::kHeliumNoiseCpuCores)},
+-    {"helium-containers", "Container tabs",
+-     "Lets tabs be opened in containers, which keep cookies and other site "
+-     "data separate from each other and from regular tabs. Helium flag.",
+-     kOsDesktop, FEATURE_VALUE_TYPE(containers::features::kContainers)},
      // core/network
      {helium::kDisableEchCommandLine, "Disable Encrypted Client Hello (ECH)",
       "Disables TLS Encrypted Client Hello, reducing traffic privacy when "
@@ -111,7 +123,7 @@
       kOsAll, SINGLE_VALUE_TYPE_AND_VALUE(switches::kQuicVersion, "RFCv2")},
      {helium::kHeliumSplitClientHelloCommandLine,
       "Random TLS ClientHello splitting",
-@@ -78,21 +71,21 @@
+@@ -86,27 +71,26 @@
       "filtering, but it does not hide DNS queries or destination IP addresses "
       "and makes TLS traffic unusual and potentially recognizable. Some "
       "middleboxes and TLS endpoints mishandle this behavior and may become "
@@ -135,6 +147,13 @@
 -     "Important actions and indicators will be missing. Helium flag.",
 +     "Important actions and indicators will be missing. Ardia flag.",
       kOsDesktop, FEATURE_VALUE_TYPE(features::kHeliumHidePageActions)},
+     {helium::kHeliumUnifiedTabStripCommandLine,
+      "Scrollable horizontal tab strip",
+      "Enables the unified tab strip, which scrolls horizontal tabs when they "
+-     "overflow instead of shrinking them further. Also lets you pin and unpin "
+-     "tabs by dragging them. Helium flag.",
++     "overflow instead of shrinking them further. Ardia flag.",
+      kOsDesktop, FEATURE_VALUE_TYPE(tabs::kTabStripUnification)},
      // platform
  #endif  // CHROME_BROWSER_HELIUM_FLAG_ENTRIES_H_
 --- a/chrome/browser/ui/webui/settings/brave_full_disk_access_confirm_dialog_delegate_mac.mm
