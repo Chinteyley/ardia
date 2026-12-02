@@ -1,8 +1,10 @@
 SPDX-License-Identifier: GPL-3.0-only
 
+diff --git a/chrome/browser/helium_flag_choices.h b/chrome/browser/helium_flag_choices.h
+index 549c9c81cd96d22cf6cb675b41f527a8be9c888a..1f6236893841ccb35b1238dabd8b8b65a1f7c743 100644
 --- a/chrome/browser/helium_flag_choices.h
 +++ b/chrome/browser/helium_flag_choices.h
-@@ -35,23 +35,23 @@
+@@ -38,25 +38,25 @@ constexpr const char kMiddleClickAutoscrollCommandLine[] =
  constexpr const char kEnableCacheEncryptionCommandLine[] =
      "enable-cache-encryption";
  
@@ -21,6 +23,8 @@ SPDX-License-Identifier: GPL-3.0-only
 -    "helium-split-clienthello";
 +    "ardia-split-clienthello";
  
+ constexpr const char kHeliumUnifiedTabStripCommandLine[] = "unified-tab-strip";
+ 
  constexpr const char kHeliumNativeFrameMaterialsCommandLine[] =
 -    "helium-native-frame-materials";
 +    "ardia-native-frame-materials";
@@ -34,9 +38,11 @@ SPDX-License-Identifier: GPL-3.0-only
  }  // namespace helium
  
  #endif /* CHROME_BROWSER_HELIUM_FLAG_CHOICES_H_ */
+diff --git a/chrome/browser/helium_flag_entries.h b/chrome/browser/helium_flag_entries.h
+index b847416a4a652cd2c8c85a8b63295d71633923c5..bb82de30ef2f428df96224eb5a32fe98fd7d07d2 100644
 --- a/chrome/browser/helium_flag_entries.h
 +++ b/chrome/browser/helium_flag_entries.h
-@@ -10,21 +10,14 @@
+@@ -10,25 +10,14 @@
      {helium::kEnergySaverFrameRateCommandLine,
       "Maximum frame rate for Energy Saver",
       "Configures the frame rate the browser is throttled to when Energy Saver "
@@ -56,13 +62,17 @@ SPDX-License-Identifier: GPL-3.0-only
 -     "Overrides the default URL for fetching updates. Should be used only for "
 -     "testing. Helium flag.",
 -     kOsDesktop, STRING_VALUE_TYPE(helium::kUpdateServerUrlCommandLine, "")},
+-    {helium::kComponentServerUrlCommandLine, "Component update server URL",
+-     "Overrides the default URL for fetching component updates, such as "
+-     "opencrlset. Should be used only for testing. Helium flag.",
+-     kOsDesktop, STRING_VALUE_TYPE(helium::kComponentServerUrlCommandLine, "")},
      {helium::kMiddleClickAutoscrollCommandLine, "Middle Click Autoscroll",
 -     "Enables autoscroll on middle click. Helium flag, Chromium feature.",
 +     "Enables autoscroll on middle click. Ardia flag, Chromium feature.",
       kOsDesktop,
       FEATURE_VALUE_TYPE(blink::features::kHeliumMiddleClickAutoscroll)},
  #if BUILDFLAG(ENTERPRISE_CACHE_ENCRYPTION)
-@@ -33,42 +26,42 @@
+@@ -37,46 +26,46 @@
       "Encrypts the HTTP cache on disk via a key stored by the operating "
       "system. On Linux, falls back to a plain key if no secure keystore is "
       "available. Beware, toggling this feature will clear the cache. "
@@ -101,6 +111,11 @@ SPDX-License-Identifier: GPL-3.0-only
 -     "`navigator.hardwareConcurrency` in a reasonable range. Helium flag.",
 +     "`navigator.hardwareConcurrency` in a reasonable range. Ardia flag.",
       kOsAll, FEATURE_VALUE_TYPE(blink::features::kHeliumNoiseCpuCores)},
+     {"helium-containers", "Container tabs",
+      "Lets tabs be opened in containers, which keep cookies and other site "
+-     "data separate from each other and from regular tabs. Helium flag.",
++     "data separate from each other and from regular tabs. Ardia flag.",
+      kOsDesktop, FEATURE_VALUE_TYPE(containers::features::kContainers)},
      // core/network
      {helium::kDisableEchCommandLine, "Disable Encrypted Client Hello (ECH)",
       "Disables TLS Encrypted Client Hello, reducing traffic privacy when "
@@ -117,7 +132,7 @@ SPDX-License-Identifier: GPL-3.0-only
       kOsAll, SINGLE_VALUE_TYPE_AND_VALUE(switches::kQuicVersion, "RFCv2")},
      {helium::kHeliumSplitClientHelloCommandLine,
       "Random TLS ClientHello splitting",
-@@ -78,24 +71,24 @@
+@@ -86,30 +75,29 @@
       "filtering, but it does not hide DNS queries or destination IP addresses "
       "and makes TLS traffic unusual and potentially recognizable. Some "
       "middleboxes and TLS endpoints mishandle this behavior and may become "
@@ -141,6 +156,13 @@ SPDX-License-Identifier: GPL-3.0-only
 -     "Important actions and indicators will be missing. Helium flag.",
 +     "Important actions and indicators will be missing. Ardia flag.",
       kOsDesktop, FEATURE_VALUE_TYPE(features::kHeliumHidePageActions)},
+     {helium::kHeliumUnifiedTabStripCommandLine,
+      "Scrollable horizontal tab strip",
+      "Enables the unified tab strip, which scrolls horizontal tabs when they "
+-     "overflow instead of shrinking them further. Also lets you pin and unpin "
+-     "tabs by dragging them. Helium flag.",
++     "overflow instead of shrinking them further. Ardia flag.",
+      kOsDesktop, FEATURE_VALUE_TYPE(tabs::kTabStripUnification)},
      // platform
      {helium::kMiddleClickPasteEnabledCommandLine, "Middle Click Paste",
 -     "Controls middle click paste functionality. Helium flag.", kOsLinux,

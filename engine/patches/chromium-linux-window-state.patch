@@ -139,7 +139,7 @@ against the edges it last notified, so a configure the window never applied can'
    virtual WindowFrameAction GetWindowFrameAction(
 --- a/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
 +++ b/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
-@@ -621,9 +621,10 @@
+@@ -642,9 +642,10 @@
    // WindowTreeHostPlatform::OnStateUpdate instead like all other state changes.
    // The only issue there is when doing that a regression was seen in kwin. See
    // the bug description for additional details.
@@ -153,14 +153,14 @@ against the edges it last notified, so a configure the window never applied can'
      if (!weak_this) {
 --- a/ui/ozone/platform/wayland/host/wayland_toplevel_window.h
 +++ b/ui/ozone/platform/wayland/host/wayland_toplevel_window.h
-@@ -253,6 +253,7 @@
+@@ -254,6 +254,7 @@
    bool is_active_ = false;
    bool is_xdg_active_ = false;
    bool is_suspended_ = false;
 +  WindowTiledEdges notified_tiled_edges_;
  
-   // Id of the chromium app passed through
-   // PlatformWindowInitProperties::wm_class_name. This is used by Wayland
+   // Set while Hide() hides children; rejects bubble activation meanwhile.
+   bool hiding_ = false;
 --- a/ui/qt/qt_ui.cc
 +++ b/ui/qt/qt_ui.cc
 @@ -556,6 +556,11 @@

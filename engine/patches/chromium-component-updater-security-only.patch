@@ -1,3 +1,5 @@
+diff --git a/chrome/browser/component_updater/chrome_component_updater_configurator.cc b/chrome/browser/component_updater/chrome_component_updater_configurator.cc
+index b31d76782debdb5dff9cdd2cfe18ca97bf478700..a20a2b36bcc92d608cebcbee585b68c1fbdc3d46 100644
 --- a/chrome/browser/component_updater/chrome_component_updater_configurator.cc
 +++ b/chrome/browser/component_updater/chrome_component_updater_configurator.cc
 @@ -4,21 +4,28 @@
@@ -29,7 +31,7 @@
  #include "base/version.h"
  #include "build/branding_buildflags.h"
  #include "build/build_config.h"
-@@ -26,14 +33,11 @@
+@@ -26,15 +33,11 @@
  #include "chrome/browser/component_updater/component_updater_utils.h"
  #include "chrome/browser/component_updater/updater_state.h"
  #include "chrome/browser/net/system_network_context_manager.h"
@@ -40,11 +42,12 @@
  #include "chrome/common/chrome_paths.h"
  #include "components/component_updater/component_updater_command_line_config_policy.h"
  #include "components/component_updater/configurator_impl.h"
+-#include "components/helium_services/component_keys.h"
 -#include "components/helium_services/helium_services_helpers.h"
  #include "components/prefs/pref_service.h"
  #include "components/services/patch/content/patch_service.h"
  #include "components/services/unzip/content/unzip_service.h"
-@@ -44,11 +48,15 @@
+@@ -45,11 +48,15 @@
  #include "components/update_client/patch/patch_impl.h"
  #include "components/update_client/persisted_data.h"
  #include "components/update_client/protocol_handler.h"
@@ -60,7 +63,7 @@
  
  #if BUILDFLAG(IS_WIN)
  #include "base/enterprise_util.h"
-@@ -62,26 +70,100 @@
+@@ -63,25 +70,99 @@
  namespace component_updater {
  namespace {
  
@@ -111,10 +114,10 @@
 +    if (!std::ranges::contains(kept, std::string_view(key))) {
 +      dropped.push_back(key);
 +    }
-   }
++  }
 +  for (const std::string& key : dropped) {
 +    dict.Remove(key);
-+  }
+   }
 +}
  
 -  Profile* profile = pm->GetLastUsedProfileIfLoaded();
@@ -152,7 +155,7 @@
 + private:
 +  std::unique_ptr<update_client::ProtocolSerializer> serializer_;
 +};
- 
++
 +class ComponentProtocolHandlerFactory
 +    : public update_client::ProtocolHandlerFactory {
 + public:
@@ -170,11 +173,10 @@
 +  update_client::ProtocolHandlerFactoryJSON json_;
 +};
 +
-+
+ 
  class ChromeConfigurator : public update_client::Configurator {
   public:
-   ChromeConfigurator(const base::CommandLine* cmdline,
-@@ -128,8 +210,6 @@
+@@ -131,8 +212,6 @@ class ChromeConfigurator : public update_client::Configurator {
  
    ~ChromeConfigurator() override = default;
  
@@ -183,7 +185,7 @@
    SEQUENCE_CHECKER(sequence_checker_);
    ConfiguratorImpl configurator_impl_;
    raw_ptr<PrefService, LeakedDanglingUntriaged> pref_service_;
-@@ -185,12 +265,12 @@
+@@ -188,12 +267,12 @@ base::TimeDelta ChromeConfigurator::UpdateDelay() const {
  
  std::vector<GURL> ChromeConfigurator::UpdateUrl() const {
    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -198,7 +200,7 @@
  }
  
  std::string ChromeConfigurator::GetProdId() const {
-@@ -252,7 +332,8 @@
+@@ -255,7 +334,8 @@ ChromeConfigurator::GetNetworkFetcherFactory() {
              g_browser_process->system_network_context_manager()
                  ->GetSharedURLLoaderFactory(),
              // Never send cookies for component update downloads.
@@ -208,7 +210,7 @@
    }
    return network_fetcher_factory_;
  }
-@@ -262,7 +343,7 @@
+@@ -265,7 +345,7 @@ ChromeConfigurator::GetCrxDownloaderFactory() {
    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
    if (!crx_downloader_factory_) {
      crx_downloader_factory_ = update_client::MakeCrxDownloaderFactory(
@@ -217,7 +219,7 @@
    }
    return crx_downloader_factory_;
  }
-@@ -291,7 +372,7 @@
+@@ -294,7 +374,7 @@ ChromeConfigurator::GetPatcherFactory() {
  
  bool ChromeConfigurator::EnabledBackgroundDownloader() const {
    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -226,7 +228,7 @@
  }
  
  bool ChromeConfigurator::EnabledCupSigning() const {
-@@ -317,7 +398,7 @@
+@@ -331,7 +411,7 @@ bool ChromeConfigurator::IsPerUserInstall() const {
  std::unique_ptr<update_client::ProtocolHandlerFactory>
  ChromeConfigurator::GetProtocolHandlerFactory() const {
    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -235,7 +237,7 @@
  }
  
  std::optional<bool> ChromeConfigurator::IsMachineExternallyManaged() const {
-@@ -340,16 +421,6 @@
+@@ -354,16 +434,6 @@ scoped_refptr<update_client::CrxCache> ChromeConfigurator::GetCrxCache() const {
    return crx_cache_;
  }
  
@@ -252,6 +254,8 @@
  #if BUILDFLAG(CHROME_FOR_TESTING)
  std::vector<std::string> ChromeConfigurator::GetRequiredComponents() const {
    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+diff --git a/chrome/browser/component_updater/chrome_component_updater_configurator_unittest.cc b/chrome/browser/component_updater/chrome_component_updater_configurator_unittest.cc
+index 70c9d7fc38fa8ea5c6429b5a8b5c99d63008bd90..0ade81254766268d22bb6417c1879bdef39272ab 100644
 --- a/chrome/browser/component_updater/chrome_component_updater_configurator_unittest.cc
 +++ b/chrome/browser/component_updater/chrome_component_updater_configurator_unittest.cc
 @@ -4,20 +4,35 @@
@@ -368,7 +372,7 @@
  class ChromeComponentUpdaterConfiguratorTest : public testing::Test {
   protected:
    // Overrides from testing::Test.
-@@ -66,23 +152,16 @@
+@@ -66,23 +152,16 @@ TEST_F(ChromeComponentUpdaterConfiguratorTest, TestFastUpdate) {
    CHECK_EQ(base::Seconds(10), config->UpdateDelay());
  }
  
@@ -377,14 +381,14 @@
 -
 +TEST_F(ChromeComponentUpdaterConfiguratorTest, TestOverrideUrlIgnored) {
    base::CommandLine cmdline(*base::CommandLine::ForCurrentProcess());
-+  cmdline.AppendSwitchASCII(switches::kComponentUpdater,
-+                            "url-source=http://0.0.0.0/");
- 
+-
 -  std::string val = "url-source";
 -  val.append("=");
 -  val.append(overrideUrl);
 -  cmdline.AppendSwitchASCII(switches::kComponentUpdater, val.c_str());
--
++  cmdline.AppendSwitchASCII(switches::kComponentUpdater,
++                            "url-source=http://0.0.0.0/");
+ 
    const auto config(
        MakeChromeComponentUpdaterConfigurator(&cmdline, pref_service()));
  
@@ -397,7 +401,7 @@
  }
  
  TEST_F(ChromeComponentUpdaterConfiguratorTest, TestSwitchRequestParam) {
-@@ -120,11 +199,9 @@
+@@ -120,11 +199,9 @@ TEST_F(ChromeComponentUpdaterConfiguratorTest, TestUseEncryption) {
    {
      const auto config(
          MakeChromeComponentUpdaterConfigurator(cmdline, pref_service()));
@@ -412,7 +416,7 @@
    }
  
    // Use the configurator implementation to test the filtering of
-@@ -149,6 +226,66 @@
+@@ -149,6 +226,66 @@ TEST_F(ChromeComponentUpdaterConfiguratorTest, TestUseEncryption) {
    }
  }
  
@@ -479,6 +483,118 @@
  TEST_F(ChromeComponentUpdaterConfiguratorTest, TestProdId) {
    base::CommandLine cmdline(*base::CommandLine::ForCurrentProcess());
    const auto config(
+diff --git a/chrome/browser/component_updater/crl_set_component_installer.cc b/chrome/browser/component_updater/crl_set_component_installer.cc
+index 1360ae3310e85afe90930c875f558775eb9ab98d..fc314e8bd28541d94182c7f70a17dc24d7d89143 100644
+--- a/chrome/browser/component_updater/crl_set_component_installer.cc
++++ b/chrome/browser/component_updater/crl_set_component_installer.cc
+@@ -22,7 +22,6 @@
+ #include "base/threading/scoped_blocking_call.h"
+ #include "components/component_updater/component_installer.h"
+ #include "components/component_updater/component_updater_service.h"
+-#include "components/helium_services/component_keys.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "content/public/browser/network_service_instance.h"
+ #include "net/cert/crl_set.h"
+@@ -33,6 +32,14 @@ namespace component_updater {
+ 
+ namespace {
+ 
++// kCrlSetPublicKeySHA256 is the SHA256 hash of the SubjectPublicKeyInfo of the
++// key that's used to sign generated CRL sets.
++constexpr uint8_t kCrlSetPublicKeySHA256[32] = {
++    0x75, 0xda, 0xf8, 0xcb, 0x77, 0x68, 0x40, 0x33, 0x65, 0x4c, 0x97,
++    0xe5, 0xc5, 0x1b, 0xcd, 0x81, 0x7b, 0x1e, 0xeb, 0x11, 0x2c, 0xe1,
++    0xa4, 0x33, 0x8c, 0xf5, 0x72, 0x5e, 0xed, 0xb8, 0x43, 0x97,
++};
++
+ constexpr base::FilePath::CharType kCRLSetFile[] = FILE_PATH_LITERAL("crl-set");
+ 
+ // Returns the contents of the file at |crl_path|.
+@@ -133,7 +140,7 @@ base::FilePath CRLSetPolicy::GetRelativeInstallDir() const {
+ }
+ 
+ void CRLSetPolicy::GetHash(std::vector<uint8_t>* hash) const {
+-  hash->assign_range(helium::kOpenCRLSetPublicKeySHA256);
++  hash->assign_range(kCrlSetPublicKeySHA256);
+ }
+ 
+ std::string CRLSetPolicy::GetName() const {
+diff --git a/chrome/browser/ui/webui/components/components_handler.cc b/chrome/browser/ui/webui/components/components_handler.cc
+index 3e3cfb7d70850c56e80f81aca66b969e42044e28..b61f932de7a5a42d804b3fbb0216b450fd49dbec 100644
+--- a/chrome/browser/ui/webui/components/components_handler.cc
++++ b/chrome/browser/ui/webui/components/components_handler.cc
+@@ -13,13 +13,9 @@
+ #include "base/notreached.h"
+ #include "base/values.h"
+ #include "build/build_config.h"
+-#include "chrome/browser/profiles/profile.h"
+ #include "chrome/grit/generated_resources.h"
+-#include "components/helium_services/helium_services_helpers.h"
+-#include "components/prefs/pref_service.h"
+ #include "components/component_updater/component_updater_switches.h"
+ #include "components/update_client/crx_update_item.h"
+-#include "content/public/browser/web_contents.h"
+ #include "ui/base/l10n/l10n_util.h"
+ 
+ ComponentsHandler::ComponentsHandler(
+@@ -104,20 +100,6 @@ void ComponentsHandler::OnEvent(const update_client::CrxUpdateItem& item) {
+ 
+ std::u16string ComponentsHandler::ServiceStatusToString(
+     update_client::ComponentState state) {
+-
+-  if (state == update_client::ComponentState::kUpdateError) {
+-    Profile* profile = Profile::FromBrowserContext(
+-        web_ui()->GetWebContents()->GetBrowserContext());
+-
+-    if (profile) {
+-      PrefService* prefs = profile->GetPrefs();
+-      if (prefs && !helium::ShouldAccessComponentUpdateService(*prefs)) {
+-        return l10n_util::GetStringUTF16(
+-          IDS_COMPONENTS_SVC_STATUS_ERROR_HELIUM_SERVICES);
+-      }
+-    }
+-  }
+-
+   switch (state) {
+     case update_client::ComponentState::kNew:
+       return l10n_util::GetStringUTF16(IDS_COMPONENTS_SVC_STATUS_NEW);
+diff --git a/components/component_updater/component_installer.cc b/components/component_updater/component_installer.cc
+index 63e6c612def60eaad4c01a874a3479dcf4c12409..8eed2c12746eaecadee5ff91f997bc28b54be463 100644
+--- a/components/component_updater/component_installer.cc
++++ b/components/component_updater/component_installer.cc
+@@ -10,7 +10,6 @@
+ #include <utility>
+ #include <vector>
+ 
+-#include "base/containers/fixed_flat_set.h"
+ #include "base/files/file_enumerator.h"
+ #include "base/files/file_path.h"
+ #include "base/files/file_util.h"
+@@ -108,22 +107,11 @@ void ComponentInstaller::Register(ComponentUpdateService* cus,
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+   CHECK(cus);
+ 
+-  static constexpr auto kAllowedComponents =
+-      base::MakeFixedFlatSet<std::string_view>({
+-          "djdljekfdkmgooegnajndfmbnjnalnlj",  // opencrlset
+-          "efniojlnjndmcbiieegkicadnoecjjef",  // PKI Metadata
+-          "giekcmmlnklenlaomppkphknjmnnpneh",  // SSL Error Assistant
+-          "oimompecagnajdejgnnjijobebaeigek",  // WidevineCdm
+-      });
+   auto registration_info = base::MakeRefCounted<RegistrationInfo>();
+   installer_policy_->GetHash(&registration_info->public_key_hash);
+   registration_info->crx_id = update_client::GetCrxIdFromPublicKeyHash(
+       registration_info->public_key_hash);
+ 
+-  if (!kAllowedComponents.contains(registration_info->crx_id)) {
+-    return;
+-  }
+-
+   RegisterWithInfo(
+       registration_info,
+       base::BindOnce(&ComponentUpdateService::RegisterComponent,
+diff --git a/components/component_updater/component_updater_service.cc b/components/component_updater/component_updater_service.cc
+index 7bd15cd04453e5c197a930e608de9098c3566377..7c359e1a46a3e91a285ac7cba8ed43eb8d443114 100644
 --- a/components/component_updater/component_updater_service.cc
 +++ b/components/component_updater/component_updater_service.cc
 @@ -11,10 +11,12 @@
@@ -494,21 +610,42 @@
  #include "base/files/file_path.h"
  #include "base/functional/bind.h"
  #include "base/functional/callback.h"
-@@ -53,6 +55,13 @@
-   UPDATE_TYPE_AUTOMATIC,
+@@ -33,7 +35,6 @@
+ #include "components/component_updater/component_updater_utils.h"
+ #include "components/component_updater/pref_names.h"
+ #include "components/component_updater/required_components_controller.h"
+-#include "components/helium_services/component_keys.h"
+ #include "components/prefs/pref_registry_simple.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/update_client/configurator.h"
+@@ -55,6 +56,13 @@ enum UpdateType {
    UPDATE_TYPE_COUNT,
  };
-+
+ 
 +constexpr auto kNetworkUpdatableComponents =
 +    base::MakeFixedFlatSet<std::string_view>({
 +        "efniojlnjndmcbiieegkicadnoecjjef",
 +        "giekcmmlnklenlaomppkphknjmnnpneh",
 +        "hfnkpimlhhgieaddgfemjhofmfblmnib",
 +    });
- 
++
  }  // namespace
  
-@@ -516,8 +525,9 @@
+ namespace component_updater {
+@@ -340,11 +348,8 @@ update_client::CrxComponent CrxUpdateService::ToCrxComponent(
+       component.allow_updates_on_metered_connection;
+ 
+   crx.brand = brand_;
+-  // Helium signs its own components, which carry no Google publisher proof.
+   crx.crx_format_requirement =
+-      helium::IsSignedByHelium(component.public_key_hash)
+-          ? crx_file::VerifierFormat::CRX3
+-          : crx_file::VerifierFormat::CRX3_WITH_PUBLISHER_PROOF;
++      crx_file::VerifierFormat::CRX3_WITH_PUBLISHER_PROOF;
+ 
+   bool component_updates_enabled =
+       config_->GetPrefService()->GetBoolean(prefs::kComponentUpdatesEnabled);
+@@ -520,8 +525,9 @@ void CrxUpdateService::GetCrxComponents(
    std::vector<std::optional<CrxComponent>> crxs;
    for (std::optional<ComponentRegistration> item :
         component_updater::GetCrxComponents(components_, ids)) {
@@ -520,6 +657,8 @@
    }
    std::move(callback).Run(crxs);
  }
+diff --git a/components/component_updater/component_updater_service_unittest.cc b/components/component_updater/component_updater_service_unittest.cc
+index 6b4d65b66baa2c545777519cd7b89b82499703c7..db18f8519aa29ed27547edc83a35d5c9ae1de3d9 100644
 --- a/components/component_updater/component_updater_service_unittest.cc
 +++ b/components/component_updater/component_updater_service_unittest.cc
 @@ -20,6 +20,7 @@
@@ -530,12 +669,10 @@
  #include "base/test/metrics/histogram_tester.h"
  #include "base/test/task_environment.h"
  #include "base/test/test_future.h"
-@@ -755,6 +756,59 @@
- 
-   EXPECT_TRUE(component_updater().GetComponentDetails(id, &item));
+@@ -757,4 +758,57 @@ TEST_F(ComponentUpdaterTest,
    EXPECT_TRUE(item.component);
-+}
-+
+ }
+ 
 +TEST_F(ComponentUpdaterTest, OnlySecurityComponentsReachUpdateClient) {
 +  ON_CALL(scheduler(), Schedule(_, _, _, _)).WillByDefault(Return());
 +  EXPECT_CALL(scheduler(), Schedule(_, _, _, _));
@@ -587,12 +724,14 @@
 +  EXPECT_FALSE(crxs[4]);
 +  ASSERT_TRUE(crxs[5]);
 +  EXPECT_EQ(ssl_error_assistant, crxs[5]->app_id);
- }
- 
++}
++
  }  // namespace component_updater
+diff --git a/components/update_client/net/network_chromium.h b/components/update_client/net/network_chromium.h
+index 5b6e59df5553cc50d6e2e0ef84b4a4169ad8ffac..98ddada1e46c75bc61941cd6d859816e032ef691 100644
 --- a/components/update_client/net/network_chromium.h
 +++ b/components/update_client/net/network_chromium.h
-@@ -19,11 +19,17 @@
+@@ -19,11 +19,17 @@ namespace update_client {
  
  using SendCookiesPredicate = base::RepeatingCallback<bool(const GURL& url)>;
  
@@ -611,7 +750,7 @@
  
    NetworkFetcherChromiumFactory(const NetworkFetcherChromiumFactory&) = delete;
    NetworkFetcherChromiumFactory& operator=(
-@@ -37,6 +43,7 @@
+@@ -37,6 +43,7 @@ class NetworkFetcherChromiumFactory : public NetworkFetcherFactory {
   private:
    scoped_refptr<network::SharedURLLoaderFactory> shared_url_network_factory_;
    SendCookiesPredicate cookie_predicate_;
@@ -619,60 +758,8 @@
  };
  
  }  // namespace update_client
---- a/components/update_client/net/network_impl.h
-+++ b/components/update_client/net/network_impl.h
-@@ -8,7 +8,9 @@
- #include <stdint.h>
- 
- #include <memory>
-+#include <optional>
- #include <string>
-+#include <vector>
- 
- #include "base/files/file_path.h"
- #include "base/functional/callback_forward.h"
-@@ -18,6 +20,10 @@
- #include "components/update_client/network.h"
- #include "services/network/public/mojom/url_response_head.mojom-forward.h"
- 
-+namespace net {
-+struct RedirectInfo;
-+}
-+
- namespace network {
- class SharedURLLoaderFactory;
- class SimpleURLLoader;
-@@ -29,7 +35,8 @@
-  public:
-   explicit NetworkFetcherImpl(
-       scoped_refptr<network::SharedURLLoaderFactory> shared_url_network_factory,
--      SendCookiesPredicate cookie_predicate);
-+      SendCookiesPredicate cookie_predicate,
-+      AllowedDestinationPredicate allowed_destination = {});
- 
-   NetworkFetcherImpl(const NetworkFetcherImpl&) = delete;
-   NetworkFetcherImpl& operator=(const NetworkFetcherImpl&) = delete;
-@@ -67,8 +74,20 @@
-   void OnDownloadToFileComplete(base::FilePath file_path);
-   void CancelDownloadToFile();
- 
-+  bool IsAllowedDestination(FetchKind kind, const GURL& url) const;
-+  void OnRestrictedPostRequestComplete(
-+      std::optional<std::string> response_body);
-+  void OnRestrictedRedirect(
-+      FetchKind kind,
-+      const GURL& url_before_redirect,
-+      const net::RedirectInfo& redirect_info,
-+      const network::mojom::URLResponseHead& response_head,
-+      std::vector<std::string>* removed_headers);
-+
-   scoped_refptr<network::SharedURLLoaderFactory> shared_url_network_factory_;
-   SendCookiesPredicate cookie_predicate_;
-+  AllowedDestinationPredicate allowed_destination_;
-+  PostRequestCompleteCallback post_request_complete_callback_;
-   // The loader and the completion callback of the download in progress, if
-   // any. Both are reset when the download completes or is cancelled.
-   std::unique_ptr<network::SimpleURLLoader> simple_url_loader_;
+diff --git a/components/update_client/net/network_impl.cc b/components/update_client/net/network_impl.cc
+index e6569f86dad8c25dc816c1ae7802e4191dbc394b..efe58e31b0c61562dd60321aa3f6052c45d4fe52 100644
 --- a/components/update_client/net/network_impl.cc
 +++ b/components/update_client/net/network_impl.cc
 @@ -23,6 +23,7 @@
@@ -683,7 +770,7 @@
  #include "services/network/public/cpp/is_potentially_trustworthy.h"
  #include "services/network/public/cpp/resource_request.h"
  #include "services/network/public/cpp/shared_url_loader_factory.h"
-@@ -112,11 +113,18 @@
+@@ -112,11 +113,18 @@ namespace update_client {
  
  NetworkFetcherImpl::NetworkFetcherImpl(
      scoped_refptr<network::SharedURLLoaderFactory> shared_url_network_factory,
@@ -704,7 +791,7 @@
  void NetworkFetcherImpl::PostRequest(
      const GURL& url,
      const std::string& post_data,
-@@ -125,6 +133,15 @@
+@@ -125,6 +133,15 @@ void NetworkFetcherImpl::PostRequest(
      ResponseStartedCallback response_started_callback,
      ProgressCallback progress_callback,
      PostRequestCompleteCallback post_request_complete_callback) {
@@ -720,7 +807,7 @@
    auto resource_request = std::make_unique<network::ResourceRequest>();
    resource_request->url = url;
    resource_request->method = "POST";
-@@ -149,6 +166,21 @@
+@@ -149,6 +166,21 @@ void NetworkFetcherImpl::PostRequest(
        &NetworkFetcherImpl::OnProgressCallback, weak_ptr_factory_.GetWeakPtr(),
        std::move(progress_callback)));
    static constexpr size_t kMaxResponseSize = 1024 * 1024;
@@ -742,7 +829,7 @@
    simple_url_loader->DownloadToString(
        shared_url_network_factory_.get(),
        base::BindOnce(
-@@ -175,6 +207,12 @@
+@@ -175,6 +207,12 @@ base::OnceClosure NetworkFetcherImpl::DownloadToFile(
      ResponseStartedCallback response_started_callback,
      ProgressCallback progress_callback,
      DownloadToFileCompleteCallback download_to_file_complete_callback) {
@@ -755,7 +842,7 @@
    auto resource_request = std::make_unique<network::ResourceRequest>();
    resource_request->url = url;
    resource_request->method = "GET";
-@@ -209,6 +247,11 @@
+@@ -209,6 +247,11 @@ base::OnceClosure NetworkFetcherImpl::DownloadToFile(
        kMaxRetriesOnNetworkChange,
        network::SimpleURLLoader::RetryMode::RETRY_ON_NETWORK_CHANGE);
    simple_url_loader_->SetAllowPartialResults(true);
@@ -767,7 +854,7 @@
    simple_url_loader_->SetOnResponseStartedCallback(base::BindOnce(
        &NetworkFetcherImpl::OnResponseStartedCallback,
        weak_ptr_factory_.GetWeakPtr(), std::move(response_started_callback)));
-@@ -249,6 +292,42 @@
+@@ -249,6 +292,42 @@ void NetworkFetcherImpl::CancelDownloadToFile() {
                                  net::ERR_ABORTED, /*content_size=*/0));
  }
  
@@ -810,7 +897,7 @@
  void NetworkFetcherImpl::OnResponseStartedCallback(
      ResponseStartedCallback response_started_callback,
      const GURL& final_url,
-@@ -265,15 +344,17 @@
+@@ -265,15 +344,17 @@ void NetworkFetcherImpl::OnProgressCallback(ProgressCallback progress_callback,
  
  NetworkFetcherChromiumFactory::NetworkFetcherChromiumFactory(
      scoped_refptr<network::SharedURLLoaderFactory> shared_url_network_factory,
@@ -832,6 +919,64 @@
  }
  
  }  // namespace update_client
+diff --git a/components/update_client/net/network_impl.h b/components/update_client/net/network_impl.h
+index 2403874206ba9993afbccfb95f6a23ded14293c5..3d1b998503612777b358e455ad53aa91935a7c68 100644
+--- a/components/update_client/net/network_impl.h
++++ b/components/update_client/net/network_impl.h
+@@ -8,7 +8,9 @@
+ #include <stdint.h>
+ 
+ #include <memory>
++#include <optional>
+ #include <string>
++#include <vector>
+ 
+ #include "base/files/file_path.h"
+ #include "base/functional/callback_forward.h"
+@@ -18,6 +20,10 @@
+ #include "components/update_client/network.h"
+ #include "services/network/public/mojom/url_response_head.mojom-forward.h"
+ 
++namespace net {
++struct RedirectInfo;
++}
++
+ namespace network {
+ class SharedURLLoaderFactory;
+ class SimpleURLLoader;
+@@ -29,7 +35,8 @@ class NetworkFetcherImpl : public NetworkFetcher {
+  public:
+   explicit NetworkFetcherImpl(
+       scoped_refptr<network::SharedURLLoaderFactory> shared_url_network_factory,
+-      SendCookiesPredicate cookie_predicate);
++      SendCookiesPredicate cookie_predicate,
++      AllowedDestinationPredicate allowed_destination = {});
+ 
+   NetworkFetcherImpl(const NetworkFetcherImpl&) = delete;
+   NetworkFetcherImpl& operator=(const NetworkFetcherImpl&) = delete;
+@@ -67,8 +74,20 @@ class NetworkFetcherImpl : public NetworkFetcher {
+   void OnDownloadToFileComplete(base::FilePath file_path);
+   void CancelDownloadToFile();
+ 
++  bool IsAllowedDestination(FetchKind kind, const GURL& url) const;
++  void OnRestrictedPostRequestComplete(
++      std::optional<std::string> response_body);
++  void OnRestrictedRedirect(
++      FetchKind kind,
++      const GURL& url_before_redirect,
++      const net::RedirectInfo& redirect_info,
++      const network::mojom::URLResponseHead& response_head,
++      std::vector<std::string>* removed_headers);
++
+   scoped_refptr<network::SharedURLLoaderFactory> shared_url_network_factory_;
+   SendCookiesPredicate cookie_predicate_;
++  AllowedDestinationPredicate allowed_destination_;
++  PostRequestCompleteCallback post_request_complete_callback_;
+   // The loader and the completion callback of the download in progress, if
+   // any. Both are reset when the download completes or is cancelled.
+   std::unique_ptr<network::SimpleURLLoader> simple_url_loader_;
+diff --git a/components/update_client/url_fetcher_downloader_unittest.cc b/components/update_client/url_fetcher_downloader_unittest.cc
+index 5ac5b68142b93cf1ef262e87700016ceb3d26afa..c2c5548912c6d9d10c8940b0f2f40c2517d4921e 100644
 --- a/components/update_client/url_fetcher_downloader_unittest.cc
 +++ b/components/update_client/url_fetcher_downloader_unittest.cc
 @@ -4,12 +4,19 @@
@@ -878,11 +1023,10 @@
  
  namespace update_client {
  
-@@ -97,6 +111,17 @@
- 
+@@ -98,6 +112,17 @@ class CompletingOnCancelNetworkFetcherFactory : public NetworkFetcherFactory {
    base::RepeatingClosure on_start_;
  };
-+
+ 
 +bool TestDestinationAllowed(FetchKind kind, const GURL& url) {
 +  if (!url.SchemeIs(url::kHttpsScheme)) {
 +    return false;
@@ -893,15 +1037,14 @@
 +  return url.host() == "localhost" || url.host() == "mirror.localhost" ||
 +         url.host() == "edge.localhost";
 +}
- 
++
  }  // namespace
  
-@@ -263,6 +288,275 @@
- 
-   EXPECT_EQ(1, num_complete_calls_);
+ class UrlFetcherDownloaderTest : public testing::Test {
+@@ -265,4 +290,273 @@ TEST_F(UrlFetcherDownloaderTest, CancelTwice) {
    EXPECT_EQ(std::to_underlying(CrxDownloaderError::CANCELLED), result_.error);
-+}
-+
+ }
+ 
 +class RestrictedNetworkFetcherTest : public testing::Test {
 + protected:
 +  RestrictedNetworkFetcherTest()
@@ -1027,8 +1170,8 @@
 +  EXPECT_EQ(1, completions_);
 +  EXPECT_EQ(net::ERR_UNSAFE_REDIRECT, net_error_);
 +  EXPECT_FALSE(request->client.is_connected());
- }
- 
++}
++
 +TEST_F(RestrictedNetworkFetcherTest, PostStopsAtRedirectToHttp) {
 +  std::unique_ptr<NetworkFetcher> fetcher = MakeFactory(true)->Create();
 +  StartPost(*fetcher, GURL("https://localhost/update"));
@@ -1172,84 +1315,3 @@
 +}
 +
  }  // namespace update_client
---- a/chrome/browser/ui/webui/components/components_handler.cc
-+++ b/chrome/browser/ui/webui/components/components_handler.cc
-@@ -13,13 +13,9 @@
- #include "base/notreached.h"
- #include "base/values.h"
- #include "build/build_config.h"
--#include "chrome/browser/profiles/profile.h"
- #include "chrome/grit/generated_resources.h"
--#include "components/helium_services/helium_services_helpers.h"
--#include "components/prefs/pref_service.h"
- #include "components/component_updater/component_updater_switches.h"
- #include "components/update_client/crx_update_item.h"
--#include "content/public/browser/web_contents.h"
- #include "ui/base/l10n/l10n_util.h"
- 
- ComponentsHandler::ComponentsHandler(
-@@ -104,20 +100,6 @@
- 
- std::u16string ComponentsHandler::ServiceStatusToString(
-     update_client::ComponentState state) {
--
--  if (state == update_client::ComponentState::kUpdateError) {
--    Profile* profile = Profile::FromBrowserContext(
--        web_ui()->GetWebContents()->GetBrowserContext());
--
--    if (profile) {
--      PrefService* prefs = profile->GetPrefs();
--      if (prefs && !helium::ShouldAccessComponentUpdateService(*prefs)) {
--        return l10n_util::GetStringUTF16(
--          IDS_COMPONENTS_SVC_STATUS_ERROR_HELIUM_SERVICES);
--      }
--    }
--  }
--
-   switch (state) {
-     case update_client::ComponentState::kNew:
-       return l10n_util::GetStringUTF16(IDS_COMPONENTS_SVC_STATUS_NEW);
---- a/components/component_updater/component_installer.cc
-+++ b/components/component_updater/component_installer.cc
-@@ -10,7 +10,6 @@
- #include <utility>
- #include <vector>
- 
--#include "base/containers/fixed_flat_set.h"
- #include "base/files/file_enumerator.h"
- #include "base/files/file_path.h"
- #include "base/files/file_util.h"
-@@ -108,22 +107,10 @@
-   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-   CHECK(cus);
- 
--  static constexpr auto kAllowedComponents =
--      base::MakeFixedFlatSet<std::string_view>({
--          "hfnkpimlhhgieaddgfemjhofmfblmnib",  // CRLSet
--          "efniojlnjndmcbiieegkicadnoecjjef",  // PKI Metadata
--          "giekcmmlnklenlaomppkphknjmnnpneh",  // SSL Error Assistant
--          "oimompecagnajdejgnnjijobebaeigek",  // WidevineCdm
--      });
-   auto registration_info = base::MakeRefCounted<RegistrationInfo>();
-   installer_policy_->GetHash(&registration_info->public_key_hash);
-   registration_info->crx_id = update_client::GetCrxIdFromPublicKeyHash(
-       registration_info->public_key_hash);
--
--  if (!kAllowedComponents.contains(registration_info->crx_id)) {
--    return;
--  }
--
-   RegisterWithInfo(
-       registration_info,
-       base::BindOnce(&ComponentUpdateService::RegisterComponent,
---- a/components/component_updater/configurator_impl.cc
-+++ b/components/component_updater/configurator_impl.cc
-@@ -140,7 +140,7 @@
- 
- bool ConfiguratorImpl::EnabledCupSigning() const {
-   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
--  return false;
-+  return true;
- }
- 
- // The default implementation for most embedders returns an empty string.
