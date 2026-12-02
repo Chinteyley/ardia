@@ -298,6 +298,17 @@ cp "$here/../external.h" "$src/shared/external.h"
         self.assertEqual((self.tree / 'shared/external.h').read_text(), 'replacement header\n')
         self.run_command('check')
 
+    def test_mac_delete_only_patch_does_not_skip_on_fuzzy_reverse_match(self):
+        original = 'topA\nshared\nremove this\nshared\nbottomA\nmiddle\ntopB\nshared\nshared\nbottomB\n'
+        (self.tree / 'value').write_text(original)
+        (self.here / 'mac.patch').write_text(
+            '--- a/value\n+++ b/value\n@@ -1,5 +1,4 @@\n topA\n shared\n-remove this\n shared\n bottomA\n')
+        self.run_command('capture-base', platform='mac')
+        self.run_command('apply', platform='mac')
+        self.assertEqual((self.tree / 'value').read_text(), original.replace('remove this\n', ''))
+        self.run_command('check', platform='mac')
+        self.assertIn('already applied mac.patch', self.run_command('apply', platform='mac').stdout)
+
     def test_mac_selection_and_separate_default_base(self):
         self.run_command('capture-base', platform='mac')
         self.run_command('apply', platform='mac')

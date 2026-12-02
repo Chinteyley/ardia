@@ -179,8 +179,9 @@ def is_applied(step, tree):
         p = run([os.path.join(REPO, step.name, "apply.sh"), "--check"], REPO, dict(os.environ, CHROMIUM_SRC=tree))
         return p.returncode == 0
     cwd = tree
+    # Without -F0, a delete-only patch may reverse-match a different similar block.
     return run(["git", "apply", "--check", "-R", step.patch], cwd).returncode == 0 or \
-        run(["patch", "-p1", "--dry-run", "-R", "-s", "-f", "-i", step.patch], cwd).returncode == 0
+        run(["patch", "-p1", "--dry-run", "-R", "-s", "-f", "-F0", "-i", step.patch], cwd).returncode == 0
 
 
 def touched(steps):
