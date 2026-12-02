@@ -376,7 +376,7 @@ fn rebase_ops_for_target(
                     && from
                         .nodes
                         .get(id)
-                        .is_none_or(|base| base.folder != desired.folder)
+                        .is_some_and(|base| base.folder != desired.folder)
             })
     };
     let removed: HashSet<_> = ops
@@ -6971,6 +6971,69 @@ mod tests {
     }
 
     #[test]
+    fn bookmark_recovery_keeps_new_legacy_key_with_or_without_chromium_node() {
+        use crate::sync_engine::adapters::bookmarks::applied_tree;
+
+        let profile = String::new();
+        let (bar, other) = roots_for(&profile);
+        let legacy = "bm-new-legacy-key";
+        let id = bookmark_uuid_for(legacy);
+        let visible = [(
+            format!("bm:{legacy}"),
+            json!({ "k": "u", "p": "bar", "t": "Bookmark", "u": "https://example.com/", "a": 1, "pos": "V" }),
+        )]
+        .into_iter()
+        .collect();
+        let original = BookmarkTree::new(&profile, 0);
+        let synced = applied_tree(&original, &visible, 1).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let data = ardia_state::persistence::DataDir::new(scratch.path());
+        ardia_state::persistence::documents::save_bookmarks(&data, [(&profile, &synced)]).unwrap();
+        let cached = Arc::new(
+            ardia_state::persistence::documents::load_bookmarks(&data, 2)[&profile].clone(),
+        );
+        for (children, expected_op) in [
+            (vec![], "add"),
+            (
+                vec![
+                    json!({ "id": id, "k": "u", "t": "Bookmark", "u": "https://example.com/", "a": 1, "key": "chromium-key" }),
+                ],
+                "update",
+            ),
+        ] {
+            let answer = json!({
+                "bar": { "id": bar, "k": "f", "c": children },
+                "other": { "id": other, "k": "f", "c": [] }
+            });
+            let ReadWork::Apply {
+                next_tree, to_send, ..
+            } = prepare_read_work(ReadInputs {
+                engine: profile.clone(),
+                answer,
+                shadow: None,
+                pending_attempt: None,
+                shown_tree: Some(Arc::clone(&cached)),
+                synced_tree: None,
+                current_tree: Some(Arc::clone(&cached)),
+                rejected_urls: HashMap::new(),
+                verify_url_updates: HashMap::new(),
+                unconfirmed_keys: HashMap::new(),
+                now: 3,
+            })
+            .unwrap()
+            else {
+                panic!("expected cold-start bookmark recovery");
+            };
+            assert_eq!(node_sync_key(next_tree.get(&id).unwrap()), Some(legacy));
+            assert_eq!(to_send.len(), 1, "{to_send:?}");
+            assert_eq!(to_send[0]["op"], expected_op);
+            assert_eq!(to_send[0]["id"], id);
+            assert_eq!(to_send[0]["key"], legacy);
+        }
+        assert!(cached.pending_engine_keys().contains(id.as_str()));
+    }
+
+    #[test]
     fn cold_start_pushes_persisted_bookmark_keys_without_replaying_old_content() {
         let (bar, other) = roots_for("");
         let url = bookmark_uuid_for("cold-key-url");
@@ -7209,6 +7272,62 @@ mod tests {
             rebase_ops_for_target(&base, &desired, &base, "", true),
             vec![json!({ "op": "update", "id": id, "key": "attempted" })]
         );
+    }
+
+    #[test]
+    fn bookmark_recovery_preserves_chromium_folder_at_same_uuid() {
+        let (bar, other) = roots_for("");
+        let id = bookmark_uuid_for("add-collides-with-chromium-folder");
+        let child = bookmark_uuid_for("chromium-folder-child");
+        let answer = |children| {
+            json!({
+                "bar": { "id": bar, "k": "f", "c": children },
+                "other": { "id": other, "k": "f", "c": [] }
+            })
+        };
+        let base = Arc::new(flat_from_engine(&answer(vec![]), "").unwrap());
+        let desired = Arc::new(
+            flat_from_engine(
+                &answer(vec![json!({ "id": id, "k": "u", "t": "Bookmark", "u": "https://local.example/", "key": "local-key" })]),
+                "",
+            )
+            .unwrap(),
+        );
+        let synced = Arc::new(tree_from_flat(&base, "", None, 0));
+        let current = Arc::new(tree_from_flat(&desired, "", None, 1));
+        let fetched = answer(vec![
+            json!({ "id": id, "k": "f", "t": "Bookmark", "key": "chromium-key", "c": [
+            { "id": child, "k": "u", "u": "https://child.example/" }
+        ] }),
+        ]);
+
+        for pending_attempt in [None, Some(desired)] {
+            let ReadWork::Apply {
+                next_tree, to_send, ..
+            } = prepare_read_work(ReadInputs {
+                engine: String::new(),
+                answer: fetched.clone(),
+                shadow: Some(Arc::clone(&base)),
+                pending_attempt,
+                shown_tree: Some(Arc::clone(&synced)),
+                synced_tree: Some(Arc::clone(&synced)),
+                current_tree: Some(Arc::clone(&current)),
+                rejected_urls: HashMap::new(),
+                verify_url_updates: HashMap::new(),
+                unconfirmed_keys: HashMap::new(),
+                now: 2,
+            })
+            .unwrap()
+            else {
+                panic!("expected bookmark recovery");
+            };
+            assert!(to_send.is_empty(), "{to_send:?}");
+            assert_eq!(next_tree.children(&id), &[BookmarkId::new(&child)]);
+            assert_eq!(
+                node_sync_key(next_tree.get(&id).unwrap()),
+                Some("chromium-key")
+            );
+        }
     }
 
     #[test]

@@ -384,8 +384,13 @@ pub fn applied_tree(
                 }
             }
         } else {
-            pending_keys.remove(id.as_str());
-            pending_engine.insert(BookmarkId::new(id.as_str()));
+            let bookmark_id = BookmarkId::new(id.as_str());
+            if new_sync_key.is_some_and(|key| !key.is_empty()) {
+                pending_keys.insert(bookmark_id.clone());
+            } else {
+                pending_keys.remove(&bookmark_id);
+            }
+            pending_engine.insert(bookmark_id);
             if new_is_folder {
                 replaced_folders.push(id.clone());
             }
@@ -735,6 +740,7 @@ mod tests {
         .collect();
         let next = applied_tree(&t, &visible, 0).unwrap();
         assert_eq!(next.children(next.bar().as_str()).len(), 2);
+        assert!(!next.pending_engine_keys().contains(hashed.as_str()));
         assert!(matches!(
             next.get(&hashed),
             Some(BookmarkNode::Url { title, sync_key: None, .. }) if title == "Native UUID"
@@ -745,6 +751,7 @@ mod tests {
             .expect("legacy node preserved");
         assert!(is_bookmark_uuid(salted.id().as_str()));
         assert_ne!(salted.id().as_str(), hashed);
+        assert!(next.pending_engine_keys().contains(salted.id()));
         assert!(matches!(
             salted,
             BookmarkNode::Url { sync_key: Some(k), .. } if k == legacy
