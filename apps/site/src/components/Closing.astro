@@ -265,12 +265,22 @@ const brewCommands = [
     filter: blur(15px);
     translate: 0 22px;
   }
+  .hills-shade::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #141c38;
+    -webkit-mask: var(--shade) 0 0 / 100% 100% no-repeat;
+    mask: var(--shade) 0 0 / 100% 100% no-repeat;
+    opacity: 0;
+    pointer-events: none;
+  }
   .closing-stage :global(.hills) {
     position: relative;
     display: block;
     width: 100%;
     height: auto;
-    filter: brightness(0.82) saturate(0.85);
+    filter: brightness(0.88) saturate(0.88);
   }
   @supports (animation-timeline: view()) {
     @media (prefers-reduced-motion: no-preference) {
@@ -279,7 +289,7 @@ const brewCommands = [
         animation-timeline: view();
         animation-range: cover 20% cover 85%;
       }
-      .closing-stage :global(.hills) {
+      .hills-shade::after {
         animation: dim linear both;
         animation-timeline: view();
         animation-range: cover 20% cover 85%;
@@ -296,10 +306,10 @@ const brewCommands = [
   }
   @keyframes dim {
     from {
-      filter: brightness(1) saturate(1) hue-rotate(0deg);
+      opacity: 0;
     }
     to {
-      filter: brightness(0.56) saturate(0.7) hue-rotate(10deg);
+      opacity: 0.42;
     }
   }
   @media (max-width: 1120px) {

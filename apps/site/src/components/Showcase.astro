@@ -13,7 +13,7 @@ const demoSrc = `${base}/demo/?embed${fullPage ? "&warm" : ""}`;
   <div class="wrap">
     <figure class="showcase-figure">
       <Plate hour="morning" sun={{ x: 0.84, y: 0.16 }} still class="showcase-plate">
-        <div class="demo" data-demo>
+        <div class="demo" data-demo style={`--demo-ratio: ${windowShot.width} / ${windowShot.height}`}>
           <p class="label demo-cue">
             <span>Not a screenshot.</span>
             <span class="demo-cue-swap">
@@ -92,6 +92,7 @@ const demoSrc = `${base}/demo/?embed${fullPage ? "&warm" : ""}`;
   }
   .demo {
     position: relative;
+    aspect-ratio: var(--demo-ratio);
   }
   .demo-cue {
     position: absolute;

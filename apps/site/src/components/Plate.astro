@@ -11,6 +11,9 @@ const { hour = "morning", flip = false, sun = { x: 0.72, y: 0.2 }, still = false
 ---
 
 <div class:list={["plate", hour, { flip }, className]} data-tilt style={`--sx: ${sun.x * 100}%; --sy: ${sun.y * 100}%`}>
+  <div class="window" data-depth={still ? undefined : "6,4"}>
+    <slot />
+  </div>
   <div class="clip back-clip" aria-hidden="true">
     <div class="scenery" data-depth="-9,-5">
       <span class="orb"></span>
@@ -22,9 +25,6 @@ const { hour = "morning", flip = false, sun = { x: 0.72, y: 0.2 }, still = false
       </svg>
       <span class="oil"></span>
     </div>
-  </div>
-  <div class="window" data-depth={still ? undefined : "6,4"}>
-    <slot />
   </div>
   <div class="clip front-clip" aria-hidden="true">
     <span class="grass" data-depth="12,0"></span>

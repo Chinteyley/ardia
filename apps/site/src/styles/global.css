@@ -51,9 +51,9 @@
   --edge-a: url("../assets/paint/edge-a.svg");
   --edge-b: url("../assets/paint/edge-b.svg");
 
-  --sans: "Allo", -apple-system, "Helvetica Neue", sans-serif;
-  --poster: "Allo", -apple-system, "Helvetica Neue", sans-serif;
-  --mono: "Martian Mono Variable", ui-monospace, "SF Mono", monospace;
+  --sans: "Allo", "Allo Fallback", -apple-system, "Helvetica Neue", sans-serif;
+  --poster: "Allo", "Allo Fallback", -apple-system, "Helvetica Neue", sans-serif;
+  --mono: "Martian Mono Variable", "Martian Mono Fallback", ui-monospace, "SF Mono", monospace;
 
   --t-mega: clamp(3rem, 1.4rem + 5.6vw, 7.2rem);
   --t-h2: clamp(2.35rem, 1.3rem + 3.4vw, 4.65rem);
@@ -222,8 +222,8 @@ h3 {
 }
 
 .kicker {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   gap: 10px;
   color: var(--ink-2);
   margin-bottom: 20px;
@@ -233,6 +233,7 @@ h3 {
   content: "";
   width: 18px;
   height: 12px;
+  margin-top: 0.18em;
   border-radius: 55% 45% 60% 40% / 60% 50% 50% 40%;
   background-color: var(--dab, var(--sun));
   background-image: var(--impasto);

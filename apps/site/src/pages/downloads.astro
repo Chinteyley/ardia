@@ -62,6 +62,7 @@ const linuxInstallCommand = "sudo ardia/install.sh";
 ---
 
 <Base title={title} description={description} jsonLd={jsonLd}>
+  <link slot="head" rel="expect" blocking="render" href="#platforms-end" />
   <Header home={`${base}/`} current="downloads" />
   <main id="main">
     <section class="downloads paint dark" data-paint="night" aria-labelledby="downloads-title">
@@ -350,6 +351,7 @@ const linuxInstallCommand = "sudo ardia/install.sh";
             </div>
           </li>
         </ul>
+        <span id="platforms-end" aria-hidden="true"></span>
 
         <p class="source-note">
           Every build is compiled from the public{" "}

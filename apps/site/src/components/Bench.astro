@@ -264,6 +264,7 @@ const tick = "M3 13.5c2.2 1.4 4.3 3.6 6.4 6.6C13 13 17.6 7.4 25 2.6";
     background-size: 520px;
     background-blend-mode: soft-light;
     box-shadow: 0 16px 28px -22px rgb(90 50 20 / 0.55);
+    contain: layout style;
   }
   .card.wide {
     grid-column: span 2;
@@ -349,6 +350,7 @@ const tick = "M3 13.5c2.2 1.4 4.3 3.6 6.4 6.6C13 13 17.6 7.4 25 2.6";
     color: var(--forest-deep);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    contain: layout style;
   }
   .fig.word {
     font-size: 0.62em;
@@ -734,15 +736,45 @@ const tick = "M3 13.5c2.2 1.4 4.3 3.6 6.4 6.6C13 13 17.6 7.4 25 2.6";
       v.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
     const ease = (t: number) => 1 - Math.pow(1 - t, 4);
 
+    let scrollingUntil = 0;
+    let scrollTimer = 0;
+    const pendingCounts: { el: HTMLElement; delay: number }[] = [];
+    const flushPendingCounts = () => {
+      const list = pendingCounts.splice(0);
+      for (const item of list) count(item.el, item.delay);
+    };
+    addEventListener(
+      "scroll",
+      () => {
+        scrollingUntil = performance.now() + 160;
+        clearTimeout(scrollTimer);
+        if (pendingCounts.length) scrollTimer = window.setTimeout(flushPendingCounts, 180);
+      },
+      { passive: true },
+    );
+
     const count = (el: HTMLElement, delay: number) => {
       const to = Number(el.dataset.benchValue);
       const from = Number(el.dataset.benchFrom);
       const decimals = Number(el.dataset.benchDecimals);
-      el.textContent = format(from, decimals);
+      let lastText = format(from, decimals);
+      el.textContent = lastText;
       const start = performance.now() + delay;
+      let lastPaint = 0;
       const step = (now: number) => {
+        if (now < scrollingUntil) {
+          requestAnimationFrame(step);
+          return;
+        }
         const t = Math.min(1, Math.max(0, (now - start) / 700));
-        el.textContent = format(t >= 1 ? to : from + (to - from) * ease(t), decimals);
+        if (t >= 1 || now - lastPaint >= 32) {
+          lastPaint = now;
+          const next = format(t >= 1 ? to : from + (to - from) * ease(t), decimals);
+          if (next !== lastText) {
+            lastText = next;
+            el.textContent = next;
+          }
+        }
         if (t < 1) requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
@@ -751,7 +783,16 @@ const tick = "M3 13.5c2.2 1.4 4.3 3.6 6.4 6.6C13 13 17.6 7.4 25 2.6";
     const land = (el: HTMLElement, delay: number) => {
       el.style.setProperty("--d", `${delay}ms`);
       el.classList.add("landed");
-      for (const n of el.querySelectorAll<HTMLElement>("[data-bench-count]")) count(n, delay + 120);
+      const now = performance.now();
+      for (const n of el.querySelectorAll<HTMLElement>("[data-bench-count]")) {
+        if (now < scrollingUntil) {
+          pendingCounts.push({ el: n, delay });
+          clearTimeout(scrollTimer);
+          scrollTimer = window.setTimeout(flushPendingCounts, 180);
+        } else {
+          count(n, delay + 120);
+        }
+      }
     };
 
     if (still || !("IntersectionObserver" in window)) {

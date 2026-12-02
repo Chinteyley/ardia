@@ -4,9 +4,6 @@ import { DISCORD, NIGHTLY, REPO } from "../data/release";
 ---
 
 <footer class="foot paint edge edge-b dark" data-paint="midnight" data-shot="footer">
-  <div class="fireflies" aria-hidden="true" data-fireflies>
-    {Array.from({ length: 14 }, (_, i) => <span style={`--x: ${(i * 37 + 11) % 97}%; --y: ${(i * 53 + 7) % 83}%; --d: ${6 + ((i * 7) % 9)}s; --o: ${-((i * 13) % 11)}s`} />)}
-  </div>
   <div class="wrap">
     <p class="poster sign-off">Just a <span>browser.</span></p>
     <div class="cols">
@@ -62,6 +59,9 @@ import { DISCORD, NIGHTLY, REPO } from "../data/release";
       </div>
     </div>
   </div>
+  <div class="fireflies" aria-hidden="true" data-fireflies>
+    {Array.from({ length: 14 }, (_, i) => <span style={`--x: ${(i * 37 + 11) % 97}%; --y: ${(i * 53 + 7) % 83}%; --d: ${6 + ((i * 7) % 9)}s; --o: ${-((i * 13) % 11)}s`} />)}
+  </div>
 </footer>
 
 <style>
@@ -109,6 +109,7 @@ import { DISCORD, NIGHTLY, REPO } from "../data/release";
   }
   .foot .wrap {
     position: relative;
+    z-index: 1;
   }
   .sign-off {
     font-size: clamp(2.6rem, 1rem + 6vw, 7rem);

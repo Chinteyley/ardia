@@ -31,6 +31,8 @@
     root.dataset.device = device;
     root.dataset.os = os;
     if (device === "other" && (os === "windows" || os === "linux")) root.dataset.pc = os;
+    var ref = new URLSearchParams(location.search).get("ref");
+    if ((ref === "mac" || ref === "share" || ref === "email") && device !== "phone") root.dataset.welcome = "";
     var uaData = nav.userAgentData;
     if (os === "windows" && uaData && uaData.getHighEntropyValues) {
       uaData.getHighEntropyValues(["architecture", "bitness"]).then(

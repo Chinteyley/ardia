@@ -15,7 +15,8 @@ const DESKTOP_BOX_WIDTH = 860;
 const NUDGE_DELAY_MS = 900;
 const FAR_SCREENS = 1;
 const DEFER_SCROLL_PX = 40;
-const DEFER_PRELOAD_MARGIN = "600px 0px";
+const DEFER_PRELOAD_MARGIN = "200px 0px";
+const SCROLL_IDLE_MS = 280;
 const HERO_WAIT_MS = 1500;
 
 const root = document.querySelector<HTMLElement>("[data-demo]");
@@ -134,19 +135,22 @@ function restWhileFar(box: HTMLElement) {
 
 function deferFrame(root: HTMLElement, frame: HTMLIFrameElement, deferredSrc: string, onLoad: () => void) {
   let started = false;
+  let inView = false;
   let visibleObserver: IntersectionObserver | null = null;
-  let warmObserver: IntersectionObserver | null = null;
   let heroObserver: MutationObserver | null = null;
   let heroTimer = 0;
+  let scrollIdleTimer = 0;
+  let lastScrollAt = 0;
 
   const cleanup = () => {
     visibleObserver?.disconnect();
-    warmObserver?.disconnect();
     heroObserver?.disconnect();
     clearTimeout(heroTimer);
+    clearTimeout(scrollIdleTimer);
     removeEventListener("scroll", onScroll);
     document.removeEventListener("click", onNavClick, true);
     poster?.removeEventListener("pointerdown", loadNow);
+    poster?.removeEventListener("pointerenter", loadNow);
   };
 
   const loadNow = () => {
@@ -158,7 +162,22 @@ function deferFrame(root: HTMLElement, frame: HTMLIFrameElement, deferredSrc: st
     frame.src = deferredSrc;
   };
 
+  const scheduleWhenIdle = () => {
+    if (started || !inView) return;
+    const elapsed = performance.now() - lastScrollAt;
+    clearTimeout(scrollIdleTimer);
+    if (elapsed >= SCROLL_IDLE_MS) {
+      loadAfterHero();
+      return;
+    }
+    scrollIdleTimer = window.setTimeout(() => {
+      scrollIdleTimer = 0;
+      if (inView) loadAfterHero();
+    }, SCROLL_IDLE_MS - elapsed);
+  };
+
   const loadAfterHero = () => {
+    if (started || !inView) return;
     const hero = document.querySelector<HTMLElement>("[data-meadow]");
     if (!hero || hero.dataset.meadow === "ready" || hero.dataset.meadow === "failed" || window.scrollY >= DEFER_SCROLL_PX) {
       loadNow();
@@ -166,23 +185,22 @@ function deferFrame(root: HTMLElement, frame: HTMLIFrameElement, deferredSrc: st
     }
     if (heroObserver) return;
     heroObserver = new MutationObserver(() => {
-      if (hero.dataset.meadow === "ready" || hero.dataset.meadow === "failed") loadNow();
+      if (hero.dataset.meadow === "ready" || hero.dataset.meadow === "failed") scheduleWhenIdle();
     });
     heroObserver.observe(hero, { attributes: true, attributeFilter: ["data-meadow"] });
-    heroTimer = window.setTimeout(loadNow, HERO_WAIT_MS);
+    heroTimer = window.setTimeout(scheduleWhenIdle, HERO_WAIT_MS);
   };
 
   const onScroll = () => {
-    if (window.scrollY < DEFER_SCROLL_PX) return;
-    removeEventListener("scroll", onScroll);
+    lastScrollAt = performance.now();
     if (started) return;
-    warmObserver = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) loadNow();
-      },
-      { rootMargin: DEFER_PRELOAD_MARGIN },
-    );
-    warmObserver.observe(root);
+    clearTimeout(scrollIdleTimer);
+    if (inView) {
+      scrollIdleTimer = window.setTimeout(() => {
+        scrollIdleTimer = 0;
+        if (inView) loadAfterHero();
+      }, SCROLL_IDLE_MS);
+    }
   };
 
   const onNavClick = (event: MouseEvent) => {
@@ -192,16 +210,19 @@ function deferFrame(root: HTMLElement, frame: HTMLIFrameElement, deferredSrc: st
 
   visibleObserver = new IntersectionObserver(
     (entries) => {
-      if (entries.some((e) => e.isIntersecting)) loadAfterHero();
+      inView = entries[entries.length - 1]?.isIntersecting ?? false;
+      if (inView) scheduleWhenIdle();
+      else clearTimeout(scrollIdleTimer);
     },
-    { rootMargin: "0px" },
+    { rootMargin: DEFER_PRELOAD_MARGIN },
   );
   visibleObserver.observe(root);
 
   addEventListener("scroll", onScroll, { passive: true });
   document.addEventListener("click", onNavClick, { capture: true, passive: true });
   poster?.addEventListener("pointerdown", loadNow, { passive: true });
-  if (location.hash === "#demo" || window.scrollY >= DEFER_SCROLL_PX) onScroll();
+  poster?.addEventListener("pointerenter", loadNow, { passive: true });
+  if (location.hash === "#demo") loadNow();
 }
 
 function start(root: HTMLElement, box: HTMLElement, frame: HTMLIFrameElement) {

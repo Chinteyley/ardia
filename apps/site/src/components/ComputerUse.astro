@@ -74,7 +74,7 @@ const runsText = (passes: number, runs: number) => (passes === runs ? `all ${run
               <div class="groups">
                 {cu.tasks.map((task, ti) => (
                   <div class="group">
-                    <div class="bars">
+                    <div class="bars" style={`--series: ${c.series.length}`}>
                       {c.series.map((s) => {
                         const b = s.bars[ti];
                         return b ? (
@@ -349,16 +349,16 @@ const runsText = (passes: number, runs: number) => (passes === runs ? `all ${run
     min-width: 0;
   }
   .bars {
-    display: flex;
-    align-items: flex-end;
+    display: grid;
+    grid-template-columns: repeat(var(--series, 3), minmax(4px, 15px));
+    align-items: end;
     justify-content: center;
     gap: 2px;
     width: 100%;
     height: var(--plot-h);
   }
   .bar {
-    flex: 0 1 15px;
-    min-width: 4px;
+    width: 100%;
     border: 1.5px solid var(--ink);
     border-bottom: 0;
     border-radius: 4px 4px 0 0;

@@ -260,6 +260,7 @@ export function createMeadow(options: MeadowOptions): Meadow | null {
   let scrollTop = window.scrollY;
   let scrollLeft = window.scrollX;
   let scrollStale = false;
+  let scrollQuietAt = 0;
   let viewProj: Mat4 | null = null;
   let eye: [number, number, number] = [0, CAMERA_HEIGHT, 0];
   let grassTopCss = 0;
@@ -933,7 +934,7 @@ export function createMeadow(options: MeadowOptions): Meadow | null {
   let capturedEpoch = 0;
 
   const captureProbe = (now: number, t: Targets) => {
-    if (!probe || probe.pending || day.mode === "drag") return;
+    if (!probe || probe.pending || day.mode === "drag" || now < scrollQuietAt) return;
     const moving = day.mode === "settle" || day.mode === "sunrise";
     if (reducedMotion ? probedCycle === day.c : now - lastProbeAt < (moving ? MOVING_PROBE_INTERVAL_MS : PROBE_INTERVAL_MS)) return;
     probe.capture(t.paint);
@@ -1591,7 +1592,8 @@ export function createMeadow(options: MeadowOptions): Meadow | null {
   };
   const onScroll = () => {
     scrollStale = true;
-    if (!reducedMotion && heroVisible) markActive();
+    scrollQuietAt = performance.now() + 180;
+    if (!reducedMotion && heroVisible && paused) wake();
   };
   const onVisibility = () => {
     if (!document.hidden) return wake();
@@ -1703,7 +1705,15 @@ export function createMeadow(options: MeadowOptions): Meadow | null {
     visibilityObserver = new IntersectionObserver(
       (entries) => {
         heroVisible = entries[entries.length - 1].isIntersecting;
-        if (heroVisible) wake();
+        if (heroVisible) {
+          wake();
+        } else {
+          cancelAnimationFrame(raf);
+          raf = 0;
+          clearTimeout(ambientTimer);
+          ambientTimer = 0;
+          pause();
+        }
       },
       { rootMargin: `-${covered}px 0px 0px 0px` },
     );

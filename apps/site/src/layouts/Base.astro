@@ -30,6 +30,9 @@ const OG_ALT =
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="preload" href={alloLatin} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={martianLatin} as="font" type="font/woff2" crossorigin />
+    <link rel="expect" blocking="render" href="#site-bar-end" />
     <title>{title}</title>
     <meta name="description" content={description} />
     {!noindex && <link rel="canonical" href={canonical} />}
@@ -56,8 +59,6 @@ const OG_ALT =
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image:alt" content={OG_ALT} />
     {jsonLd.map((data) => <script type="application/ld+json" set:html={JSON.stringify(data)} />)}
-    <link rel="preload" href={alloLatin} as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href={martianLatin} as="font" type="font/woff2" crossorigin />
     <style is:inline set:html={paintCss()} />
     <slot name="head" />
     <script is:inline>document.documentElement.classList.add("js");</script>

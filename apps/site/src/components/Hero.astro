@@ -68,7 +68,7 @@ const dawnPosters = HERO_POSTERS.filter((poster) => !poster.fallback && !poster.
         <p class="lede slip" data-meadow-keep-out="copy" data-liquid-glass="light" data-liquid-glass-media="(max-width: 820px)">
           Arc’s sidebar and Dia’s look on real Chromium. Free, open source, with uBlock Origin built in.
         </p>
-        <p class="label welcome slip not-phone" data-welcome data-meadow-keep-out="copy" hidden>Sent from your phone. Here it is.</p>
+        <p class="label welcome slip not-phone" data-welcome data-meadow-keep-out="copy">Sent from your phone. Here it is.</p>
       </div>
       <div class="hero-foot">
         <div class="hero-send">
@@ -379,7 +379,7 @@ const dawnPosters = HERO_POSTERS.filter((poster) => !poster.fallback && !poster.
     margin-top: 12px;
     color: var(--accent);
   }
-  .welcome[hidden] {
+  :global(:root:not([data-welcome])) .welcome {
     display: none;
   }
 
@@ -440,6 +440,7 @@ const dawnPosters = HERO_POSTERS.filter((poster) => !poster.fallback && !poster.
       margin-top: 0;
     }
     .hero-text :global(.send-compact) {
+      min-height: 110px;
       padding: 10px 10px 4px;
       border-radius: 22px;
       background: rgb(245 241 233 / 0.92);
@@ -507,10 +508,4 @@ const dawnPosters = HERO_POSTERS.filter((poster) => !poster.fallback && !poster.
 
 <script>
   import "../scripts/meadow/boot";
-
-  const ref = new URLSearchParams(location.search).get("ref");
-  if (ref === "mac" || ref === "share" || ref === "email") {
-    const welcome = document.querySelector<HTMLElement>("[data-welcome]");
-    if (welcome && document.documentElement.dataset.device !== "phone") welcome.hidden = false;
-  }
 </script>

@@ -8,6 +8,7 @@ import hills from "../assets/paint/hills.png";
 ---
 
 <Base title="Not found · Ardia" description="There’s no page at this address." noindex>
+  <link slot="head" rel="expect" blocking="render" href="#missing-end" />
   <Header home={`${base}/`} />
   <main id="main" class="missing">
     <div class="wrap missing-grid">
@@ -28,6 +29,7 @@ import hills from "../assets/paint/hills.png";
         loading="eager"
       />
     </div>
+    <span id="missing-end" aria-hidden="true"></span>
   </main>
   <Footer />
 </Base>

@@ -1592,11 +1592,26 @@ export function initLiquidGlass() {
   let rafId = 0;
   let scrollListening = false;
   let lastToneCheckAt = 0;
+  let lastMeadowCaptureAt = 0;
+  let scrollingUntil = 0;
+  let scrollResumeTimer = 0;
 
   const schedule = () => {
     if (rafId) return;
     rafId = requestAnimationFrame(flush);
   };
+
+  const onGlobalScroll = () => {
+    scrollingUntil = performance.now() + 180;
+    clearTimeout(scrollResumeTimer);
+    scrollResumeTimer = window.setTimeout(() => {
+      scrollResumeTimer = 0;
+      if (entries.some((e) => e.dirty && (e.visible || e.isInfoCard || (e.isPopoverRoot && e.host.matches(":popover-open"))))) {
+        schedule();
+      }
+    }, 200);
+  };
+  window.addEventListener("scroll", onGlobalScroll, { passive: true });
 
   const markAllDirty = () => {
     bgStyleCache = new WeakMap();
@@ -1627,6 +1642,11 @@ export function initLiquidGlass() {
 
   const flush = () => {
     rafId = 0;
+    const now = performance.now();
+    const scrolling = now < scrollingUntil;
+    const deadline = now + 4.5;
+    let drawnStatic = 0;
+    let morePending = false;
     for (const entry of entries) {
       if (entry.media && !entry.media.matches) {
         if (entry.host.hasAttribute("data-lg-ready")) {
@@ -1646,6 +1666,11 @@ export function initLiquidGlass() {
         continue;
       }
       if (!entry.visible && !entry.isInfoCard) continue;
+      if (scrolling && !entry.isInfoCard) continue;
+      if (!entry.isInfoCard && (drawnStatic >= 2 || (drawnStatic > 0 && performance.now() >= deadline))) {
+        morePending = true;
+        continue;
+      }
       entry.dirty = false;
       const popRoot = entry.isInfoCard ? entry.host.closest<HTMLElement>("[popover][data-liquid-glass]") : null;
       const isLightPop = Boolean(popRoot && popRoot.dataset.lgTone === "light");
@@ -1655,7 +1680,9 @@ export function initLiquidGlass() {
         if (entry.isInfoCard) entry.host.dataset.lgTone = isLightPop ? "light" : "dark";
         entry.host.setAttribute("data-lg-ready", "");
       }
+      if (!entry.isInfoCard) drawnStatic++;
     }
+    if (morePending) schedule();
   };
 
   const io = new IntersectionObserver(
@@ -1786,7 +1813,13 @@ export function initLiquidGlass() {
   if (meadowHost) {
     (window as unknown as { __lgMeadowCapture?: (c: HTMLCanvasElement) => void }).__lgMeadowCapture = (source) => {
       const now = performance.now();
-      const shouldSampleTone = now - lastToneCheckAt >= 120;
+      const scrolling = now < scrollingUntil;
+      const allReady = heroEntries.every((e) => !e.visible || (e.media && !e.media.matches) || e.host.hasAttribute("data-lg-ready"));
+      if (scrolling && allReady) return;
+      if (allReady && now - lastMeadowCaptureAt < 66) return;
+      lastMeadowCaptureAt = now;
+
+      const shouldSampleTone = !scrolling && now - lastToneCheckAt >= 400;
       if (shouldSampleTone) lastToneCheckAt = now;
 
       let uploadedShared = false;
@@ -1816,12 +1849,14 @@ export function initLiquidGlass() {
       for (const entry of popoverEntries) {
         if (!entry.directPipeline) continue;
         const isOpen = entry.host.matches(":popover-open");
+        const primed = entry.host.hasAttribute("data-lg-meadow-primed");
+        if (!isOpen && primed) continue;
         const heroVisible = meadowHost.getBoundingClientRect().bottom > 0;
         if (!heroVisible) continue;
         if (isOpen) {
           entry.directPipeline.uploadMeadowDirect(source);
           renderPopoverEntry(entry, shouldSampleTone ? source : null);
-        } else if (!entry.host.hasAttribute("data-lg-meadow-primed")) {
+        } else {
           entry.directPipeline.uploadMeadowDirect(source);
           entry.host.setAttribute("data-lg-meadow-primed", "");
         }

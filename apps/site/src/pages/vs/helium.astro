@@ -99,6 +99,11 @@ const jsonLd = [
         <h2 class="poster" id="features-title">Features &amp; architecture</h2>
         <div class="table-wrap">
           <table class="cmp">
+            <colgroup>
+              <col style="width: 26%" />
+              <col style="width: 46%" />
+              <col style="width: 28%" />
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col">Area</th>
@@ -135,6 +140,12 @@ const jsonLd = [
         </p>
         <div class="table-wrap">
           <table class="cmp num-table">
+            <colgroup>
+              <col style="width: 40%" />
+              <col style="width: 18%" />
+              <col style="width: 18%" />
+              <col style="width: 24%" />
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col">Benchmark</th>
@@ -228,6 +239,7 @@ const jsonLd = [
   .fig {
     font-size: clamp(1.6rem, 1.1rem + 1.4vw, 2.3rem);
     color: var(--forest-deep);
+    font-variant-numeric: tabular-nums;
   }
   .sub {
     font-size: var(--t-small);
@@ -251,9 +263,29 @@ const jsonLd = [
   }
   .cmp {
     width: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
     min-width: 560px;
     font-size: var(--t-small);
+  }
+  .cmp thead th:first-child {
+    width: 26%;
+  }
+  .cmp thead th:nth-child(2) {
+    width: 46%;
+  }
+  .cmp thead th:nth-child(3) {
+    width: 28%;
+  }
+  .cmp.num-table thead th:first-child {
+    width: 40%;
+  }
+  .cmp.num-table thead th:nth-child(2),
+  .cmp.num-table thead th:nth-child(3) {
+    width: 18%;
+  }
+  .cmp.num-table thead th:nth-child(4) {
+    width: 24%;
   }
   .cmp th,
   .cmp td {

@@ -146,6 +146,7 @@ const pages: { page?: Page; href: string; section?: string; label: string; menuL
       }
     </div>
   </div>
+  <span id="site-bar-end" aria-hidden="true"></span>
   <div class="menu-backdrop" data-menu-backdrop hidden></div>
   <nav class="menu" id="menu" aria-label="Menu" data-menu hidden>
     <div class="wrap menu-inner">
@@ -265,6 +266,7 @@ const pages: { page?: Page; href: string; section?: string; label: string; menuL
     align-items: center;
     gap: clamp(16px, 2vw, 32px);
     height: 60px;
+    contain: layout style;
   }
   .mark {
     justify-self: start;
@@ -856,17 +858,27 @@ const pages: { page?: Page; href: string; section?: string; label: string; menuL
 
   if (!bar.querySelector('[aria-current="page"]')) {
     const sectionLinks = [...bar.querySelectorAll<HTMLAnchorElement>("a[data-section]")];
-    const sectionIds = [...new Set(sectionLinks.map((link) => link.dataset.section!).filter(Boolean))];
-    const sections = sectionIds.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => Boolean(el));
+    const linksBySection = new Map<string, HTMLAnchorElement[]>();
+    for (const link of sectionLinks) {
+      const id = link.dataset.section;
+      if (!id) continue;
+      let list = linksBySection.get(id);
+      if (!list) {
+        list = [];
+        linksBySection.set(id, list);
+      }
+      list.push(link);
+    }
+    const sections = [...linksBySection.keys()].map((id) => document.getElementById(id)).filter((el): el is HTMLElement => Boolean(el));
     if (sections.length) {
-      const visible = new Set<HTMLElement>();
+      const visibleTops = new Map<HTMLElement, number>();
       let activeId: string | null = null;
       const syncActive = () => {
         let nextId: string | null = null;
-        if (window.scrollY >= 80 && visible.size) {
+        if (window.scrollY >= 80 && visibleTops.size) {
           let bestDist = Infinity;
-          for (const section of visible) {
-            const dist = Math.abs(section.getBoundingClientRect().top - 90);
+          for (const [section, top] of visibleTops) {
+            const dist = Math.abs(top - 90);
             if (dist < bestDist) {
               bestDist = dist;
               nextId = section.id;
@@ -874,18 +886,20 @@ const pages: { page?: Page; href: string; section?: string; label: string; menuL
           }
         }
         if (nextId === activeId) return;
+        if (activeId) {
+          for (const link of linksBySection.get(activeId) ?? []) link.removeAttribute("data-active");
+        }
         activeId = nextId;
-        for (const link of sectionLinks) {
-          if (link.dataset.section === activeId) link.setAttribute("data-active", "");
-          else link.removeAttribute("data-active");
+        if (activeId) {
+          for (const link of linksBySection.get(activeId) ?? []) link.setAttribute("data-active", "");
         }
       };
       const observer = new IntersectionObserver(
         (entries) => {
           for (const entry of entries) {
             const el = entry.target as HTMLElement;
-            if (entry.isIntersecting) visible.add(el);
-            else visible.delete(el);
+            if (entry.isIntersecting) visibleTops.set(el, entry.boundingClientRect.top);
+            else visibleTops.delete(el);
           }
           syncActive();
         },

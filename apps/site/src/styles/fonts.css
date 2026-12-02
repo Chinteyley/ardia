@@ -1,7 +1,53 @@
 @font-face {
+  font-family: "Allo Fallback";
+  font-style: normal;
+  font-weight: 100 599;
+  src: local("Arial"), local("Helvetica Neue");
+  size-adjust: 102.55%;
+  ascent-override: 94.59%;
+  descent-override: 23.40%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Allo Fallback";
+  font-style: normal;
+  font-weight: 600 900;
+  src: local("Arial Bold"), local("Helvetica Neue Bold");
+  size-adjust: 92.64%;
+  ascent-override: 104.71%;
+  descent-override: 25.91%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Martian Mono Fallback";
+  font-style: normal;
+  font-weight: 100 800;
+  font-stretch: 95% 112.5%;
+  src: local("Menlo Regular"), local("Courier New");
+  size-adjust: 116.27%;
+  ascent-override: 86.01%;
+  descent-override: 17.20%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Martian Mono Fallback";
+  font-style: normal;
+  font-weight: 100 800;
+  font-stretch: 75% 94.9%;
+  src: local("Menlo Regular"), local("Courier New");
+  size-adjust: 107.96%;
+  ascent-override: 92.63%;
+  descent-override: 18.53%;
+  line-gap-override: 0%;
+}
+
+@font-face {
   font-family: "Allo";
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
   font-weight: 100 900;
   src: url(../../node_modules/allo-font/fonts/webfonts/AlloVariableFriendly.woff2) format("woff2");
   unicode-range: U+0000-02FF,U+1E00-27BF;
@@ -10,7 +56,7 @@
 @font-face {
   font-family: "Allo";
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
   font-weight: 100 900;
   src: url(../assets/fonts/allo-core.woff2) format("woff2");
   unicode-range: U+000A,U+0020-007E,U+00A0,U+00A9,U+00AB,U+00AE,U+00B0-00B1,U+00B4-00B5,U+00B7,U+00BB,U+00D7,U+00FC,U+2010-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+2122,U+2190-2193,U+21A9,U+21DE-21DF,U+21E7,U+2212,U+22EF,U+2303,U+2318,U+2325-2326,U+232B,U+2715;
@@ -19,7 +65,7 @@
 @font-face {
   font-family: "Allo";
   font-style: italic;
-  font-display: swap;
+  font-display: optional;
   font-weight: 400;
   src: url(../../node_modules/allo-font/fonts/webfonts/Allo-Oblique.woff2) format("woff2");
 }
@@ -27,7 +73,7 @@
 @font-face {
   font-family: "Allo";
   font-style: italic;
-  font-display: swap;
+  font-display: optional;
   font-weight: 500;
   src: url(../../node_modules/allo-font/fonts/webfonts/Allo-MediumOblique.woff2) format("woff2");
 }
@@ -35,7 +81,7 @@
 @font-face {
   font-family: "Allo";
   font-style: italic;
-  font-display: swap;
+  font-display: optional;
   font-weight: 600;
   src: url(../../node_modules/allo-font/fonts/webfonts/Allo-SemiBoldOblique.woff2) format("woff2");
 }
@@ -43,7 +89,7 @@
 @font-face {
   font-family: "Allo";
   font-style: italic;
-  font-display: swap;
+  font-display: optional;
   font-weight: 700;
   src: url(../../node_modules/allo-font/fonts/webfonts/Allo-BoldOblique.woff2) format("woff2");
 }
@@ -51,7 +97,7 @@
 @font-face {
   font-family: 'Martian Mono Variable';
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
   font-weight: 100 800;
   font-stretch: 75% 112.5%;
   src: url(../../node_modules/@fontsource-variable/martian-mono/files/martian-mono-cyrillic-ext-wdth-normal.woff2) format('woff2-variations');
@@ -61,7 +107,7 @@
 @font-face {
   font-family: 'Martian Mono Variable';
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
   font-weight: 100 800;
   font-stretch: 75% 112.5%;
   src: url(../../node_modules/@fontsource-variable/martian-mono/files/martian-mono-cyrillic-wdth-normal.woff2) format('woff2-variations');
@@ -71,7 +117,7 @@
 @font-face {
   font-family: 'Martian Mono Variable';
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
   font-weight: 100 800;
   font-stretch: 75% 112.5%;
   src: url(../../node_modules/@fontsource-variable/martian-mono/files/martian-mono-latin-ext-wdth-normal.woff2) format('woff2-variations');
@@ -81,7 +127,7 @@
 @font-face {
   font-family: 'Martian Mono Variable';
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
   font-weight: 100 800;
   font-stretch: 75% 112.5%;
   src: url(../../node_modules/@fontsource-variable/martian-mono/files/martian-mono-latin-wdth-normal.woff2) format('woff2-variations');
@@ -91,7 +137,7 @@
 @font-face {
   font-family: 'Martian Mono Variable';
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
   font-weight: 100 800;
   font-stretch: 75% 112.5%;
   src: url(../assets/fonts/martian-mono-core.woff2) format('woff2-variations');

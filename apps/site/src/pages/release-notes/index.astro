@@ -70,6 +70,7 @@ const jsonLd = [
   description={`What’s new, fixed and faster in every Ardia release, from 0.1.0 to ${latest.version}. The Mac browser with Arc’s sidebar ships often, and writes it all down.`}
   jsonLd={jsonLd}
 >
+  <link slot="head" rel="expect" blocking="render" href="#masthead-end" />
   <script is:inline slot="head" define:vars={{ viewKey: KEYS.releaseNotesView }}>
     const root = document.documentElement;
     let target = "";
@@ -139,7 +140,7 @@ const jsonLd = [
           />
         </div>
       </div>
-      <span class="grass" aria-hidden="true"></span>
+      <span class="grass" id="masthead-end" aria-hidden="true"></span>
     </section>
 
     <div class="log paint" data-paint="daylong">
@@ -327,6 +328,7 @@ const jsonLd = [
   }
   .newest-version {
     font-size: clamp(3rem, 2rem + 3vw, 5.4rem);
+    font-variant-numeric: tabular-nums;
   }
   .newest-headline {
     font-size: clamp(1.15rem, 1rem + 0.5vw, 1.45rem);
@@ -380,6 +382,7 @@ const jsonLd = [
     align-self: start;
     position: sticky;
     top: 92px;
+    contain: layout style;
   }
   .index-head {
     display: flex;
@@ -390,6 +393,7 @@ const jsonLd = [
     padding-bottom: 10px;
     border-bottom: 2px solid var(--ink);
     color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
   }
   .view {
     display: inline-flex;
@@ -440,21 +444,21 @@ const jsonLd = [
     }
   }
   :global(:root[data-notes-view="stable"]) .log :is(.entry.nightly, .index li.nightly, .month.nightly-only, .count-all, .nightly-note),
-  :global(:root:not([data-notes-view])) .log:not(:has(#view-all:checked)):not(:has(.entry.nightly:target))
+  :global(:root:not(.js)) .log:not(:has(#view-all:checked)):not(:has(.entry.nightly:target))
     :is(.entry.nightly, .index li.nightly, .month.nightly-only, .count-all, .nightly-note) {
     display: none;
   }
   :global(:root[data-notes-view="all"]) .log .count-stable,
-  :global(:root:not([data-notes-view])) .log:is(:has(#view-all:checked), :has(.entry.nightly:target)) .count-stable {
+  :global(:root:not(.js)) .log:is(:has(#view-all:checked), :has(.entry.nightly:target)) .count-stable {
     display: none;
   }
   :global(:root[data-notes-view="all"]) .log .entry.latest:not(:first-of-type),
-  :global(:root:not([data-notes-view])) .log:has(#view-all:checked) .entry.latest:not(:first-of-type) {
+  :global(:root:not(.js)) .log:has(#view-all:checked) .entry.latest:not(:first-of-type) {
     padding-top: clamp(32px, 4vw, 52px);
     border-top: 1px solid var(--rule-strong);
   }
   :global(:root[data-notes-view="all"]) .log .entry:first-of-type,
-  :global(:root:not([data-notes-view])) .log:has(#view-all:checked) .entry:first-of-type {
+  :global(:root:not(.js)) .log:has(#view-all:checked) .entry:first-of-type {
     padding-top: 0;
     border-top: 0;
   }
@@ -547,6 +551,7 @@ const jsonLd = [
     font-size: 1.04rem;
     letter-spacing: -0.02em;
     line-height: 1.2;
+    font-variant-numeric: tabular-nums;
   }
   .index-date {
     font-family: var(--mono);
@@ -554,6 +559,7 @@ const jsonLd = [
     font-stretch: 87.5%;
     letter-spacing: 0.04em;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 
   .entries {
@@ -563,6 +569,7 @@ const jsonLd = [
   .entry {
     padding: clamp(32px, 4vw, 52px) 0;
     border-top: 1px solid var(--rule-strong);
+    contain: layout style;
   }
   .entry.latest {
     padding-top: 0;
@@ -600,6 +607,7 @@ const jsonLd = [
     font-size: clamp(2.2rem, 1.6rem + 2vw, 3.6rem);
     line-height: 0.96;
     letter-spacing: -0.005em;
+    font-variant-numeric: tabular-nums;
   }
   .version::before {
     content: "";
@@ -906,23 +914,33 @@ const jsonLd = [
   const strip = document.querySelector<HTMLElement>("[data-index-scroll]");
   const visible = new Set<string>();
   const entries = [...document.querySelectorAll<HTMLElement>(".entry")];
+  const isViewVisible = (e: HTMLElement) => root.dataset.notesView === "all" || !e.classList.contains("nightly");
   let current: string | undefined;
+  let activeLink: HTMLAnchorElement | null = null;
+  let scrollFrame = 0;
   const keepInView = (a: HTMLElement) => {
     if (!strip) return;
-    const box = strip.getBoundingClientRect();
-    const r = a.getBoundingClientRect();
-    if (strip.scrollWidth > strip.clientWidth) {
-      if (r.left < box.left || r.right > box.right) strip.scrollLeft += r.left - box.left - 24;
-    } else if (r.top < box.top || r.bottom > box.bottom) strip.scrollTop += r.top - box.top - box.height / 3;
+    if (scrollFrame) cancelAnimationFrame(scrollFrame);
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      const box = strip.getBoundingClientRect();
+      const r = a.getBoundingClientRect();
+      if (strip.scrollWidth > strip.clientWidth) {
+        if (r.left < box.left || r.right > box.right) strip.scrollLeft += r.left - box.left - 24;
+      } else if (r.top < box.top || r.bottom > box.bottom) strip.scrollTop += r.top - box.top - box.height / 3;
+    });
   };
   const mark = () => {
-    const first = entries.find(isShown);
-    const next = entries.find((e) => visible.has(e.id))?.id ?? (first && scrollY < first.offsetTop ? first.id : undefined);
+    const first = entries.find(isViewVisible);
+    const next = entries.find((e) => visible.has(e.id) && isViewVisible(e))?.id ?? (first && scrollY < 600 ? first.id : undefined);
     if (!next || next === current) return;
     current = next;
-    for (const [version, a] of links) a.setAttribute("aria-current", String(version === current));
-    const active = links.get(current);
-    if (active) keepInView(active);
+    activeLink?.removeAttribute("aria-current");
+    activeLink = links.get(current) ?? null;
+    if (activeLink) {
+      activeLink.setAttribute("aria-current", "true");
+      keepInView(activeLink);
+    }
   };
   const watch = new IntersectionObserver(
     (changes) => {
