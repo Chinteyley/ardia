@@ -15,9 +15,13 @@
 # counts it failed ("UiAutomationService … already registered") while every other one passes: run it through agentos's
 # test tool, package com.ardia.browser.test, runner androidx.test.runner.AndroidJUnitRunner, with the argument
 # class=com.ardia.browser.PageSnapshotTest#aSnapshotRightAfterANightModeChangeShowsThePage.
+# Each test task gets every filter, a module none of them matches runs nothing, and the run fails when a filter matches no
+# test in any module (with --device, when none of them matches a test).
+# Run it inside the bots container on corex (docs/phone.md, "Starting it", has the docker exec -i bots recipe): over
+# plain ssh corex it stops at the container check.
 set -euo pipefail
 if [ $# -lt 1 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
-  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
   [ $# -ge 1 ] && [ "$1" != "--help" ] && [ "$1" != "-h" ] && exit 64
   exit 0
 fi
@@ -26,15 +30,15 @@ wanted="$1"
 shift
 patch=""
 device=""
-filters=()
+names=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --patch) patch="$2"; shift ;;
     --device) device="$2"; shift ;;
     --device-build) device="build" ;;
     --device-run) device="run:$2"; shift ;;
-    --tests) filters+=(--tests "$2"); shift ;;
-    *) filters+=(--tests "$1") ;;
+    --tests) names+=("$2"); shift ;;
+    *) names+=("$1") ;;
   esac
   shift
 done
@@ -46,10 +50,7 @@ if [ "${device#run:}" != "$device" ]; then
   serial="${device#run:}"
   adb -s "$serial" get-state > /dev/null 2>&1 || { echo "no phone $serial on adb" >&2; exit 64; }
   adb -s "$serial" shell pm path com.ardia.browser.test > /dev/null 2>&1 || { echo "the test app com.ardia.browser.test isn't on $serial: install $testApp first" >&2; exit 64; }
-  classes=""
-  for filter in ${filters[@]+"${filters[@]}"}; do
-    [ "$filter" = "--tests" ] || classes="${classes:+$classes,}$filter"
-  done
+  classes="$(IFS=,; printf '%s' "${names[*]-}")"
   started=$(date +%s)
   status=0
   raw="$base/device-run.txt"
@@ -166,29 +167,56 @@ case "$device" in
     export ANDROID_SERIAL="$device"
     results=("$src/packages/phone/android/build/outputs/androidTest-results/connected")
     tasks=(:ardia-phone-native:connectedDebugAndroidTest)
-    for filter in ${filters[@]+"${filters[@]}"}; do
-      [ "$filter" = "--tests" ] || deviceArgs+=("-Pandroid.testInstrumentationRunnerArguments.class=$filter")
-    done
-    filters=()
+    [ ${#names[@]} -eq 0 ] || deviceArgs=("-Pandroid.testInstrumentationRunnerArguments.class=$(IFS=,; printf '%s' "${names[*]}")")
     ;;
 esac
+gradleArgs=()
+for task in "${tasks[@]}"; do
+  gradleArgs+=("$task")
+  [ -n "$device" ] && continue
+  for name in ${names[@]+"${names[@]}"}; do
+    gradleArgs+=(--tests "$name")
+  done
+done
 rm -rf ${results[@]+"${results[@]}"}
 started=$(date +%s)
 status=0
-(cd "$src/apps/phone/android" && ARDIA_LAB=1 EXPO_PUBLIC_ARDIA_LAB=true flock -w 540 /tmp/ardia-android-gradle.lock ./gradlew -PardiaLab=true --no-daemon -Pkotlin.compiler.execution.strategy=in-process "${tasks[@]}" ${filters[@]+"${filters[@]}"} ${deviceArgs[@]+"${deviceArgs[@]}"} --max-workers=4 --console=plain -q > "$base/test.log" 2>&1) || status=$?
-python3 - ${results[@]+"${results[@]}"} <<'SUMMARY'
+(cd "$src/apps/phone/android" && ARDIA_LAB=1 EXPO_PUBLIC_ARDIA_LAB=true flock -w 540 /tmp/ardia-android-gradle.lock ./gradlew -PardiaLab=true --no-daemon -Pkotlin.compiler.execution.strategy=in-process "${gradleArgs[@]}" ${deviceArgs[@]+"${deviceArgs[@]}"} --max-workers=4 --console=plain -q > "$base/test.log" 2>&1) || status=$?
+check=""
+if [ "$status" = "0" ] && [ ${#names[@]} -gt 0 ]; then
+  case "$device" in
+    "") check=each ;;
+    build) ;;
+    *) check=total ;;
+  esac
+fi
+python3 - "$check" ${#names[@]} ${names[@]+"${names[@]}"} ${results[@]+"${results[@]}"} <<'SUMMARY' || status=1
 import glob, re, sys
+import xml.etree.ElementTree as ET
+check, count = sys.argv[1], int(sys.argv[2])
+filters, folders = sys.argv[3:3 + count], sys.argv[3 + count:]
+def selects(pattern, owner, method):
+    target = owner.rsplit(".", 1)[-1] if pattern[:1].isupper() else owner
+    regex = ".*".join(map(re.escape, pattern.split("*")))
+    return re.fullmatch(regex, target) or re.fullmatch(regex, f"{target}.{method}")
 total = failed = 0
-for path in sorted(p for folder in sys.argv[1:] for p in glob.glob(folder + "/**/TEST-*.xml", recursive=True)):
+matched = set()
+for path in sorted(p for folder in folders for p in glob.glob(folder + "/**/TEST-*.xml", recursive=True)):
     text = open(path, encoding="utf-8", errors="replace").read()
     tests, failures, errors = map(int, re.search(r'tests="(\d+)".*?failures="(\d+)".*?errors="(\d+)"', text).groups())
     total += tests
     failed += failures + errors
     name = path.rsplit("TEST-", 1)[1][:-4].replace("com.ardia.phone.", "")
     print(f"{name}: {tests - failures - errors}/{tests}")
+    for case in ET.fromstring(text).iter("testcase"):
+        matched.update(f for f in filters if selects(f, case.get("classname", ""), case.get("name", "")))
     for case in re.finditer(r'<testcase name="([^"]+)"[^>]*>\s*<(?:failure|error) message="([^"]{0,400})', text):
         print(f"  FAILED {case.group(1)}: {case.group(2)}")
 print(f"{total - failed} of {total} passed")
+missed = [f for f in filters if f not in matched] if check == "each" else filters if check == "total" and total == 0 else []
+if missed:
+    print("no test matched " + ", ".join(missed))
+    sys.exit(1)
 SUMMARY
 echo "tests took $(( $(date +%s) - started )) s"
 if [ "$device" = "build" ] && [ "$status" = "0" ]; then
