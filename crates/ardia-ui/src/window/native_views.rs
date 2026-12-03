@@ -139,6 +139,12 @@ fn defers_attach(pointer: usize, window: &Window, cx: &App) -> bool {
     true
 }
 
+fn view_holds_focus(pointer: usize, window: &Window, cx: &App) -> bool {
+    cx.try_global::<NativeOwners>()
+        .and_then(|owners| owners.views.get(&pointer))
+        .is_some_and(|owned| owned.view.focus_handle(cx).is_focused(window))
+}
+
 fn release(pointer: usize, owner: WindowId, cx: &mut App) -> bool {
     if let Some(owners) = cx.try_global::<NativeOwners>()
         && owners
@@ -155,6 +161,32 @@ fn release(pointer: usize, owner: WindowId, cx: &mut App) -> bool {
 
 impl NativeViews {
     pub fn attach(
+        &mut self,
+        tab: &TabId,
+        devtools: bool,
+        handle: Option<NativeViewHandle>,
+        background: Hsla,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<NativeView> {
+        let replaced_focused = handle
+            .filter(|handle| !handle.is_null())
+            .is_some_and(|handle| {
+                self.slots
+                    .get(&(tab.clone(), devtools))
+                    .is_some_and(|&previous| {
+                        previous != key_of(handle) && view_holds_focus(previous, window, cx)
+                    })
+            });
+        let view = self.attach_view(tab, devtools, handle, background, window, cx)?;
+        if replaced_focused {
+            ardia_telemetry::counts::count("page_focus_moved_to_replacing_views");
+            window.focus(&view.focus_handle(cx), cx);
+        }
+        Some(view)
+    }
+
+    fn attach_view(
         &mut self,
         tab: &TabId,
         devtools: bool,
@@ -301,15 +333,9 @@ impl NativeViews {
     }
 
     pub fn holds_focus(&self, window: &Window, cx: &App) -> bool {
-        let Some(owners) = cx.try_global::<NativeOwners>() else {
-            return false;
-        };
-        self.slots.values().any(|pointer| {
-            owners
-                .views
-                .get(pointer)
-                .is_some_and(|owned| owned.view.focus_handle(cx).is_focused(window))
-        })
+        self.slots
+            .values()
+            .any(|&pointer| view_holds_focus(pointer, window, cx))
     }
 
     pub fn focus(&self, tab: &TabId, window: &mut Window, cx: &mut App) -> bool {

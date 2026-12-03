@@ -2649,23 +2649,22 @@ impl BrowserWindowView {
         window.refresh();
     }
 
-    fn shows_current_page(&self, tab: &TabId) -> bool {
-        let page = self
-            .host
+    fn current_page_view(&self, tab: &TabId) -> Option<ardia_engine::NativeViewHandle> {
+        self.host
             .tab_native_views(tab.clone())
-            .and_then(|views| views.page_view);
-        self.natives.shows_page(tab, page)
+            .and_then(|views| views.page_view)
+    }
+
+    fn shows_current_page(&self, tab: &TabId) -> bool {
+        self.natives.shows_page(tab, self.current_page_view(tab))
     }
 
     fn ask_to_attach_a_ready_page(&mut self, cx: &mut Context<Self>) {
         let Some((tab, _)) = &self.pending_page_focus else {
             return;
         };
-        let ready = !self.shows_current_page(tab)
-            && self
-                .host
-                .tab_native_views(tab.clone())
-                .is_some_and(|views| views.page_view.is_some());
+        let page = self.current_page_view(tab);
+        let ready = page.is_some() && !self.natives.shows_page(tab, page);
         if ready && !std::mem::replace(&mut self.page_focus_attach_asked, true) {
             cx.notify();
         }

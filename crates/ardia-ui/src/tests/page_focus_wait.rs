@@ -140,4 +140,13 @@ fn a_page_that_came_back_with_a_new_view_takes_focus_on_that_view(cx: &mut TestA
         page_holds_focus(&browser, cx, &tab),
         "an unloaded page reopens in a new view, and focus has to follow it there instead of the old one"
     );
+    browser
+        .host
+        .set_native_views(tab.clone(), view_at(0x3000), None);
+    browser.redraw(cx);
+    frames_as_the_platform_asks(&browser, cx, 4);
+    assert!(
+        page_holds_focus(&browser, cx, &tab),
+        "a page shown with focus that gets a new view, as when it changes engine, keeps focus on the new view"
+    );
 }
