@@ -244,13 +244,22 @@ impl ScopeState {
     }
 
     pub fn rest_value(&self) -> Value {
+        self.rest_value_with_files(true)
+    }
+
+    pub fn rest_value_without_files(&self) -> Value {
+        self.rest_value_with_files(false)
+    }
+
+    fn rest_value_with_files(&self, include_files: bool) -> Value {
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
         struct ScopeRest<'a> {
             unapplied: &'a Vec<String>,
             vv: &'a BTreeMap<String, u64>,
             extra: &'a BTreeMap<String, Vec<u64>>,
-            files: &'a IndexMap<String, FileMeta>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            files: Option<&'a IndexMap<String, FileMeta>>,
             damaged: &'a IndexMap<String, Millis>,
             #[serde(skip_serializing_if = "Option::is_none")]
             pending_since: &'a Option<IndexMap<String, Millis>>,
@@ -281,7 +290,7 @@ impl ScopeState {
             unapplied: &self.unapplied,
             vv: &self.vv,
             extra: &self.extra,
-            files: &self.files,
+            files: include_files.then_some(&self.files),
             damaged: &self.damaged,
             pending_since: &self.pending_since,
             seq: self.seq,

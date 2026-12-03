@@ -167,6 +167,7 @@ impl Folding {
                 sgen,
                 records,
                 base,
+                files,
                 rest,
             } => {
                 if !self.owns(scope, sgen) {
@@ -178,6 +179,20 @@ impl Folding {
                 };
                 let mut kept_records = std::mem::take(&mut before.records);
                 let mut kept_base = std::mem::take(&mut before.base);
+                let kept_files = files.as_ref().map(|file_delta| {
+                    let mut kept = std::mem::take(&mut before.files);
+                    for (key, meta) in file_delta {
+                        match meta {
+                            Some(meta) => {
+                                kept.insert(key.clone(), meta.clone());
+                            }
+                            None => {
+                                kept.shift_remove(key);
+                            }
+                        }
+                    }
+                    kept
+                });
                 for (key, record) in records {
                     match record {
                         Some(record) => {
@@ -206,9 +221,15 @@ impl Folding {
                 rest.shift_remove("applyingTrimmed");
                 rest.insert("records".into(), json!({}));
                 rest.insert("base".into(), json!({}));
+                if kept_files.is_some() {
+                    rest.insert("files".into(), json!({}));
+                }
                 let mut next = ScopeState::from_value(&Value::Object(rest)).unwrap_or_default();
                 next.records = kept_records;
                 next.base = kept_base;
+                if let Some(kept_files) = kept_files {
+                    next.files = kept_files;
+                }
                 next.applying = applying;
                 *before = next;
             }

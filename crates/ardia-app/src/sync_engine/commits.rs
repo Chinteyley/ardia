@@ -476,7 +476,13 @@ impl Writer {
                     if unchanged {
                         return;
                     }
-                    deltas.push(Entry::delta(name, &sgen, state, &token));
+                    deltas.push(Entry::delta_from(
+                        name,
+                        &sgen,
+                        state,
+                        head.scopes.get(name),
+                        &token,
+                    ));
                     owed.push(token);
                 };
                 for (name, state) in scopes.iter_mut() {
@@ -515,8 +521,8 @@ impl Writer {
                     }
                 }
             }
-            let clock_unsaved = meta.clock != head.doc.clock
-                && meta.clock.as_deref() != head.clock.as_deref();
+            let clock_unsaved =
+                meta.clock != head.doc.clock && meta.clock.as_deref() != head.clock.as_deref();
             let lasting_changed = lasting(&meta) != lasting(&head.doc) || clock_unsaved;
             let any_change = meta != *head.doc;
             let idle_over = now_ms() - self.doc_saved_at >= DOC_IDLE_MS;

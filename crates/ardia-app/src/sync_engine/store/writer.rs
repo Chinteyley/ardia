@@ -902,6 +902,70 @@ impl SyncStore {
         self.write_measured_generation(generation, next, header, measured)
     }
 
+    fn publish_snapshot_bytes(
+        &mut self,
+        generation: u64,
+        bytes: &[u8],
+        consent: Option<&Consent>,
+    ) -> Result<Option<CommitError>, CommitError> {
+        if !self.confirm_synced()? {
+            return Err(CommitError::Io(
+                "the disk hasn't confirmed sync's earlier steps, so a new state can't be published"
+                    .into(),
+            ));
+        }
+        let dir = self.root.join(gen_dir(generation));
+        let strong = |barrier: Barrier| match barrier {
+            Barrier::Strong => Ok(()),
+            Barrier::Weak => Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "the disk can't confirm the new state was saved",
+            )),
+        };
+        let prepared = self
+            .fs
+            .remove_dir_all(&dir)
+            .and_then(
+                |_| match write_visible(self.fs.as_ref(), &dir, SNAPSHOT, bytes) {
+                    Ok(barrier) => strong(barrier),
+                    Err(failure) => Err(failure.problem),
+                },
+            )
+            .and_then(|_| flush_dir_barrier(self.fs.as_ref(), &self.root).and_then(strong));
+        if let Err(problem) = prepared {
+            counts::add_for(consent, COMMIT_FAILURES, 1);
+            return Err(io(problem));
+        }
+        let mut unconfirmed = None;
+        match write_visible(
+            self.fs.as_ref(),
+            &self.root,
+            CURRENT,
+            &codec::encode_current(generation),
+        ) {
+            Ok(Barrier::Strong) => {}
+            Ok(Barrier::Weak) => {
+                self.pend(self.root.clone());
+                unconfirmed = Some(CommitError::Unsynced(
+                    "the disk can't confirm the new state was published".into(),
+                ));
+            }
+            Err(WriteFailure {
+                visible: false,
+                problem,
+            }) => {
+                counts::add_for(consent, COMMIT_FAILURES, 1);
+                return Err(io(problem));
+            }
+            Err(WriteFailure { problem, .. }) => {
+                counts::add_for(consent, COMMIT_FAILURES, 1);
+                self.pend(self.root.clone());
+                unconfirmed = Some(CommitError::Unsynced(problem.to_string()));
+            }
+        }
+        Ok(unconfirmed)
+    }
+
     fn write_measured_generation(
         &mut self,
         generation: u64,
@@ -923,61 +987,8 @@ impl SyncStore {
         let encoded = encode(&header, generation, 0, sealing)
             .ok_or_else(|| CommitError::Io("the generation couldn't be sealed".into()))?;
         debug_assert_eq!(Some(encoded.bytes.len() as u64), measured);
-        if !self.confirm_synced()? {
-            return Err(CommitError::Io(
-                "the disk hasn't confirmed sync's earlier steps, so a new state can't be published"
-                    .into(),
-            ));
-        }
-        let dir = self.root.join(gen_dir(generation));
-        let strong = |barrier: Barrier| match barrier {
-            Barrier::Strong => Ok(()),
-            Barrier::Weak => Err(std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "the disk can't confirm the new state was saved",
-            )),
-        };
-        let prepared = self
-            .fs
-            .remove_dir_all(&dir)
-            .and_then(
-                |_| match write_visible(self.fs.as_ref(), &dir, SNAPSHOT, &encoded.bytes) {
-                    Ok(barrier) => strong(barrier),
-                    Err(failure) => Err(failure.problem),
-                },
-            )
-            .and_then(|_| flush_dir_barrier(self.fs.as_ref(), &self.root).and_then(strong));
-        if let Err(problem) = prepared {
-            counts::add_for(consent.as_ref(), COMMIT_FAILURES, 1);
-            return Err(io(problem));
-        }
-        let mut unconfirmed = None;
-        match write_visible(
-            self.fs.as_ref(),
-            &self.root,
-            CURRENT,
-            &codec::encode_current(generation),
-        ) {
-            Ok(Barrier::Strong) => {}
-            Ok(Barrier::Weak) => {
-                self.pend(self.root.clone());
-                unconfirmed = Some(CommitError::Unsynced(
-                    "the disk can't confirm the new state was published".into(),
-                ));
-            }
-            Err(WriteFailure {
-                visible: false,
-                problem,
-            }) => {
-                counts::add_for(consent.as_ref(), COMMIT_FAILURES, 1);
-                return Err(io(problem));
-            }
-            Err(WriteFailure { problem, .. }) => {
-                counts::add_for(consent.as_ref(), COMMIT_FAILURES, 1);
-                self.pend(self.root.clone());
-                unconfirmed = Some(CommitError::Unsynced(problem.to_string()));
-            }
-        }
+        let unconfirmed =
+            self.publish_snapshot_bytes(generation, &encoded.bytes, consent.as_ref())?;
         let old = self.initialized.then_some(self.head.id.generation);
         let setup_changed = next.setup != self.head.setup;
         let keys = next.keys;
@@ -1184,22 +1195,51 @@ impl SyncStore {
         let consent = counts::consent_in_scope();
         self.readable_back(consent.as_ref(), "the new state", measured)?;
         one_link_per_sync_id(&head.doc).map_err(CommitError::Invalid)?;
-        let compacted = self.write_measured_generation(
-            generation,
-            Generation {
-                setup: head.setup.clone(),
-                device: head.device.clone(),
-                doc: (*head.doc).clone(),
-                scopes: (*head.scopes).clone(),
-                sgens: (*head.sgens).clone(),
-                clock: head.clock.clone(),
-                effects: Vec::new(),
-                carry_effects: true,
-                keys: self.keys.clone(),
-            },
-            header,
-            measured,
-        )?;
+        let body = head.setup.is_some().then_some(SnapshotBodyRef {
+            clock: head.clock.as_deref(),
+            scopes: &head.scopes,
+            sgens: &head.sgens,
+        });
+        let sealing = match (&body, &self.keys) {
+            (Some(body), Some(keys)) => Some((body, keys.as_ref())),
+            _ => None,
+        };
+        let encoded = encode(&header, generation, 0, sealing)
+            .ok_or_else(|| CommitError::Io("the generation couldn't be sealed".into()))?;
+        debug_assert_eq!(Some(encoded.bytes.len() as u64), measured);
+        let unconfirmed =
+            self.publish_snapshot_bytes(generation, &encoded.bytes, consent.as_ref())?;
+        let old = self.initialized.then_some(head.id.generation);
+        self.head = Head {
+            id: HeadId { generation, n: 0 },
+            setup: head.setup,
+            device: head.device,
+            doc: head.doc,
+            scopes: head.scopes,
+            sgens: head.sgens,
+            clock: head.clock,
+            effects: Arc::new(header.effects),
+            locked: false,
+        };
+        self.initialized = true;
+        self.last_hash = hash_hex(&encoded.bytes);
+        self.bytes = 0;
+        self.snapshot_bytes = encoded.bytes.len() as u64;
+        self.compacted_at = now_ms();
+        self.acks_queued.clear();
+        self.pending_read = None;
+        if let Some(old) = old.filter(|old| *old != generation) {
+            let old_dir = self.root.join(gen_dir(old));
+            self.unsynced
+                .retain(|pending| !pending.starts_with(&old_dir));
+            self.remove_on_confirm.push(old_dir);
+        }
+        debug_assert!(
+            invariants::after_commit(&self.head).is_ok(),
+            "{:?}",
+            invariants::after_commit(&self.head)
+        );
+        let compacted = self.finish(unconfirmed)?;
         self.sweep_legacy(compacted.generation);
         Ok(compacted)
     }
