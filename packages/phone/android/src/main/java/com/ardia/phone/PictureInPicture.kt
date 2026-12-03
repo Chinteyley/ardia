@@ -161,10 +161,7 @@ object PictureInPicture {
 
     internal fun detached(activity: Activity) {
         val host = fullscreen
-        if (host?.shownIn(activity) == true) {
-            rule.floatingPage?.let(host::exitShown)
-            host.hide("the activity detached")
-        }
+        host?.leaveBehind(activity)
         if ((listening != null && listening !== activity) || host?.isShowing == true) return
         listening?.let { runCatching { it.unregisterReceiver(actions) } }
         listening = null
@@ -182,7 +179,10 @@ object PictureInPicture {
         rule.leaving()
     }
 
-    fun resumed() = rule.resumed()
+    fun resumed() {
+        fullscreen?.exitLeftBehind()
+        rule.resumed()
+    }
 
     fun stopped(inPictureInPicture: Boolean) = rule.stopped(inPictureInPicture)
 

@@ -381,7 +381,7 @@ object PhonePages {
         views.remove(pageId)
         visuals.forget(pageId)
         val page = shared?.existing(pageId)
-        if (page != null && fullscreen.owns(page.fullscreen.value)) fullscreen.hide("its page closed")
+        page?.let { fullscreen.ended(it.fullscreen.value, "its page closed") }
         popups.entries.removeAll { it.value.openerId == pageId }
         if (::snapshots.isInitialized && page != null) snapshots.close(pageId, page)
         shared?.close(pageId).also { PictureInPicture.forget(pageId) }
@@ -489,8 +489,8 @@ object PhonePages {
                     if (video != null) {
                         fullscreen.show(host?.get(), video, id)
                         shown = video
-                    } else if (fullscreen.owns(shown)) {
-                        fullscreen.hide("the page left fullscreen")
+                    } else {
+                        fullscreen.ended(shown, "the page left fullscreen")
                     }
                     send(id, "page.fullscreen", "isFullscreen" to (video != null))
                 }

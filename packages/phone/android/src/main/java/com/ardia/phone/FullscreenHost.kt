@@ -18,6 +18,7 @@ internal object FullscreenRotation {
 class FullscreenHost {
     private var shown: FullscreenVideo? = null
     private var shownPage: String? = null
+    private var leftBehind: FullscreenVideo? = null
     private var frame: FrameLayout? = null
     private var activity: Activity? = null
     private var heldOrientation: Int? = null
@@ -30,8 +31,6 @@ class FullscreenHost {
     fun exitShown(pageId: String) {
         if (shownPage == pageId) shown?.exit()
     }
-
-    fun shownIn(activity: Activity): Boolean = shown != null && this.activity === activity
 
     fun show(activity: Activity?, video: FullscreenVideo, pageId: String? = null) {
         if (shown === video) return
@@ -83,7 +82,22 @@ class FullscreenHost {
         page?.let { onChanged?.invoke(it, false) }
     }
 
-    fun owns(video: FullscreenVideo?): Boolean = video != null && shown === video
+    fun leaveBehind(activity: Activity) {
+        val video = shown?.takeIf { this.activity === activity } ?: return
+        hide("the activity detached")
+        leftBehind = video
+    }
+
+    fun ended(video: FullscreenVideo?, reason: String) {
+        if (video == null) return
+        if (shown === video) hide(reason) else if (leftBehind === video) leftBehind = null
+    }
+
+    fun exitLeftBehind() {
+        val video = leftBehind ?: return
+        leftBehind = null
+        video.exit()
+    }
 
     fun contentRect(aspect: Double): android.graphics.Rect? {
         val holder = frame ?: return null
