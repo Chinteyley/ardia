@@ -532,39 +532,45 @@ pub mod mac {
         }
 
         fn share(&self, text: &str, anchor: gpui::Bounds<gpui::Pixels>) {
-            let Some(view) = key_gpui_view() else {
-                return;
-            };
-            unsafe {
-                let items: *mut AnyObject = msg_send![class!(NSArray), arrayWithObject: &*ns(text)];
-                let allocated: *mut AnyObject = msg_send![class!(NSSharingServicePicker), alloc];
-                let made: *mut AnyObject = msg_send![allocated, initWithItems: items];
-                let Some(picker) = Retained::from_raw(made) else {
+            let text = text.to_owned();
+            let token = crate::counted::token();
+            crate::counted::main_queue::later_under(token, std::time::Duration::ZERO, move || {
+                let Some(view) = key_gpui_view() else {
                     return;
                 };
-                let flipped: bool = msg_send![view, isFlipped];
-                let bounds: objc2_foundation::NSRect = msg_send![view, bounds];
-                let x = f64::from(f32::from(anchor.origin.x));
-                let top = f64::from(f32::from(anchor.origin.y));
-                let height = f64::from(f32::from(anchor.size.height));
-                let width = f64::from(f32::from(anchor.size.width)).max(1.0);
-                let y = if flipped {
-                    top
-                } else {
-                    bounds.size.height - top - height
-                };
-                let rect = objc2_foundation::NSRect::new(
-                    NSPoint::new(x, y),
-                    objc2_foundation::NSSize::new(width, height),
-                );
-                let min_y_edge: usize = if flipped { 3 } else { 1 };
-                let _: () = msg_send![
-                    &*picker,
-                    showRelativeToRect: rect,
-                    ofView: view,
-                    preferredEdge: min_y_edge
-                ];
-            }
+                unsafe {
+                    let items: *mut AnyObject =
+                        msg_send![class!(NSArray), arrayWithObject: &*ns(&text)];
+                    let allocated: *mut AnyObject =
+                        msg_send![class!(NSSharingServicePicker), alloc];
+                    let made: *mut AnyObject = msg_send![allocated, initWithItems: items];
+                    let Some(picker) = Retained::from_raw(made) else {
+                        return;
+                    };
+                    let flipped: bool = msg_send![view, isFlipped];
+                    let bounds: objc2_foundation::NSRect = msg_send![view, bounds];
+                    let x = f64::from(f32::from(anchor.origin.x));
+                    let top = f64::from(f32::from(anchor.origin.y));
+                    let height = f64::from(f32::from(anchor.size.height));
+                    let width = f64::from(f32::from(anchor.size.width)).max(1.0);
+                    let y = if flipped {
+                        top
+                    } else {
+                        bounds.size.height - top - height
+                    };
+                    let rect = objc2_foundation::NSRect::new(
+                        NSPoint::new(x, y),
+                        objc2_foundation::NSSize::new(width, height),
+                    );
+                    let min_y_edge: usize = if flipped { 3 } else { 1 };
+                    let _: () = msg_send![
+                        &*picker,
+                        showRelativeToRect: rect,
+                        ofView: view,
+                        preferredEdge: min_y_edge
+                    ];
+                }
+            });
         }
 
         fn set_secure_input(&self, on: bool) {

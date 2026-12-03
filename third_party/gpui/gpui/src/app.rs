@@ -2284,16 +2284,28 @@ impl App {
     /// Registers the handler invoked when the user activates a system
     /// notification, either by clicking its body or one of its action
     /// buttons. Subsequent registrations replace the handler.
-    pub fn on_system_notification_response<F>(&self, mut callback: F)
+    pub fn on_system_notification_response<F>(&self, callback: F)
     where
         F: 'static + FnMut(SystemNotificationResponse, &mut App),
     {
         let this = self.this.clone();
+        let foreground = self.foreground_executor.clone();
+        let background = self.background_executor.clone();
+        let callback = Rc::new(RefCell::new(callback));
         self.platform
             .on_system_notification_response(Box::new(move |response| {
-                if let Some(app) = this.upgrade() {
-                    callback(response, &mut app.borrow_mut());
-                }
+                let callback = callback.clone();
+                let mut response = Some(response);
+                run_when_app_unborrowed(
+                    this.clone(),
+                    foreground.clone(),
+                    background.clone(),
+                    move |cx| {
+                        if let Some(response) = response.take() {
+                            (callback.borrow_mut())(response, cx);
+                        }
+                    },
+                );
             }));
     }
 

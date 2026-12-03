@@ -4425,7 +4425,7 @@ index 0000000000000000000000000000000000000000..156240bc907aa14571afb18b4b1bde62
 +FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 +OTHER DEALINGS IN THE FONT SOFTWARE.
 diff --git a/third_party/gpui/gpui/src/app.rs b/third_party/gpui/gpui/src/app.rs
-index e017195ef58410717baeb25f6d8719e32678d1d3..c52f9d02bbbc41d684e8831871b10abe7def9c3e 100644
+index e017195ef58410717baeb25f6d8719e32678d1d3..dfcf5ee8f098910aa1585021116a97711480dfbd 100644
 --- a/third_party/gpui/gpui/src/app.rs
 +++ b/third_party/gpui/gpui/src/app.rs
 @@ -150,6 +150,10 @@ impl AppCell {
@@ -4824,7 +4824,40 @@ index e017195ef58410717baeb25f6d8719e32678d1d3..c52f9d02bbbc41d684e8831871b10abe
  
                      cx.window_handles.insert(id, window.handle);
                      cx.windows.get_mut(id).unwrap().replace(Box::new(window));
-@@ -2254,6 +2394,11 @@ impl App {
+@@ -2144,16 +2284,28 @@ impl App {
+     /// Registers the handler invoked when the user activates a system
+     /// notification, either by clicking its body or one of its action
+     /// buttons. Subsequent registrations replace the handler.
+-    pub fn on_system_notification_response<F>(&self, mut callback: F)
++    pub fn on_system_notification_response<F>(&self, callback: F)
+     where
+         F: 'static + FnMut(SystemNotificationResponse, &mut App),
+     {
+         let this = self.this.clone();
++        let foreground = self.foreground_executor.clone();
++        let background = self.background_executor.clone();
++        let callback = Rc::new(RefCell::new(callback));
+         self.platform
+             .on_system_notification_response(Box::new(move |response| {
+-                if let Some(app) = this.upgrade() {
+-                    callback(response, &mut app.borrow_mut());
+-                }
++                let callback = callback.clone();
++                let mut response = Some(response);
++                run_when_app_unborrowed(
++                    this.clone(),
++                    foreground.clone(),
++                    background.clone(),
++                    move |cx| {
++                        if let Some(response) = response.take() {
++                            (callback.borrow_mut())(response, cx);
++                        }
++                    },
++                );
+             }));
+     }
+ 
+@@ -2254,6 +2406,11 @@ impl App {
          self.quit_mode = mode;
      }
  
@@ -4836,7 +4869,7 @@ index e017195ef58410717baeb25f6d8719e32678d1d3..c52f9d02bbbc41d684e8831871b10abe
      /// Sets whether the application participates in the system's foreground UI.
      ///
      /// Only has an effect on macOS, where [`Self::request_windowing`] normally sets it. Use this
-@@ -2572,8 +2717,9 @@ impl App {
+@@ -2572,8 +2729,9 @@ impl App {
      ///
      /// # Errors
      ///
@@ -4848,7 +4881,7 @@ index e017195ef58410717baeb25f6d8719e32678d1d3..c52f9d02bbbc41d684e8831871b10abe
      ///
      /// [`HangMonitorPollReason::Flush`]: crate::profiler::hang::HangMonitorPollReason::Flush
      #[cfg(all(feature = "profiler", not(target_family = "wasm")))]
-@@ -2588,6 +2734,9 @@ impl App {
+@@ -2588,6 +2746,9 @@ impl App {
              debug_assert!(false, "the hang monitor was started twice");
              return Err(HangMonitorError::AlreadyStarted);
          }
@@ -4858,7 +4891,7 @@ index e017195ef58410717baeb25f6d8719e32678d1d3..c52f9d02bbbc41d684e8831871b10abe
          let detector = HangDetector::new(
              self.foreground_journal(),
              config.threshold,
-@@ -2798,6 +2947,11 @@ impl App {
+@@ -2798,6 +2959,11 @@ impl App {
          self.new_entity_observers.insert(key, value)
      }
  
@@ -4870,7 +4903,7 @@ index e017195ef58410717baeb25f6d8719e32678d1d3..c52f9d02bbbc41d684e8831871b10abe
      /// Arrange for the given function to be invoked whenever a view of the specified type is created.
      /// The function will be passed a mutable reference to the view along with an appropriate context.
      pub fn observe_new<T: 'static>(
-@@ -3160,6 +3314,11 @@ impl App {
+@@ -3160,6 +3326,11 @@ impl App {
          self.active_drag.is_some()
      }
  
@@ -4882,7 +4915,7 @@ index e017195ef58410717baeb25f6d8719e32678d1d3..c52f9d02bbbc41d684e8831871b10abe
      /// Gets the cursor style of the currently active drag operation.
      pub fn active_drag_cursor_style(&self) -> Option<CursorStyle> {
          self.active_drag.as_ref().and_then(|drag| drag.cursor_style)
-@@ -3900,6 +4059,33 @@ mod test {
+@@ -3900,6 +4071,33 @@ mod test {
          );
      }
  
@@ -4916,7 +4949,7 @@ index e017195ef58410717baeb25f6d8719e32678d1d3..c52f9d02bbbc41d684e8831871b10abe
      struct RenderCounter(Rc<Cell<usize>>);
  
      impl Render for RenderCounter {
-@@ -4041,4 +4227,102 @@ mod test {
+@@ -4041,4 +4239,102 @@ mod test {
      fn missing_glyph(grapheme: &'static str) -> MissingGlyph {
          MissingGlyph::new(grapheme.into(), FallbackFontClass::Proportional)
      }
