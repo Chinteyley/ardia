@@ -100,7 +100,7 @@ export function PressInPlace({ label, hint, value, longPressLabel, actions, onPr
       <GestureDetector gesture={touch}>
         <Animated.View testID="pressInPlaceFace" collapsable={false} style={[style, rowLook, buttonLook]}>
           <HeldDown.Provider value={dimsButton ? null : held}>{children}</HeldDown.Provider>
-          {drawsRoundFocus && keyboardFocused ? <View testID="pressInPlaceRoundFocus" pointerEvents="none" style={[styles.roundFocus, { backgroundColor: rowPressed }]} /> : null}
+          {drawsRoundFocus && keyboardFocused ? <View testID="pressInPlaceRoundFocus" pointerEvents="none" style={[StyleSheet.absoluteFill, styles.roundFocus, { backgroundColor: rowPressed }]} /> : null}
         </Animated.View>
       </GestureDetector>
     </Pressable>
@@ -126,4 +126,4 @@ export function PressedGlyph({ style, ...rest }: ComponentProps<typeof Animated.
   return <Animated.View {...rest} style={[style, dim]} />;
 }
 
-const styles = StyleSheet.create({ grow: { flex: 1 }, roundFocus: { ...StyleSheet.absoluteFillObject, borderRadius: 9999 } });
+const styles = StyleSheet.create({ grow: { flex: 1 }, roundFocus: { borderRadius: 9999 } });
