@@ -17,18 +17,29 @@ internal object FullscreenRotation {
 
 class FullscreenHost {
     private var shown: FullscreenVideo? = null
+    private var shownPage: String? = null
     private var frame: FrameLayout? = null
     private var activity: Activity? = null
     private var heldOrientation: Int? = null
 
+    var onLayout: (() -> Unit)? = null
+    var onChanged: ((String, Boolean) -> Unit)? = null
+
     val isShowing: Boolean get() = shown != null
 
-    fun show(activity: Activity?, video: FullscreenVideo) {
+    fun exitShown(pageId: String) {
+        if (shownPage == pageId) shown?.exit()
+    }
+
+    fun shownIn(activity: Activity): Boolean = shown != null && this.activity === activity
+
+    fun show(activity: Activity?, video: FullscreenVideo, pageId: String? = null) {
         if (shown === video) return
         hide()
         activity ?: return
         val decor = activity.window.decorView as? ViewGroup ?: return
         val holder = FrameLayout(activity).apply { setBackgroundColor(Color.BLACK) }
+        holder.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onLayout?.invoke() }
         (video.view.parent as? ViewGroup)?.removeView(video.view)
         holder.addView(video.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         decor.addView(holder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -38,12 +49,14 @@ class FullscreenHost {
             hide(WindowInsetsCompat.Type.systemBars())
         }
         shown = video
+        shownPage = pageId
         frame = holder
         this.activity = activity
         FullscreenRotation.whileShowing(activity.requestedOrientation)?.let { turning ->
             heldOrientation = activity.requestedOrientation
             activity.requestedOrientation = turning
         }
+        pageId?.let { onChanged?.invoke(it, true) }
         if (PhoneLab.isOn) android.util.Log.i("PAGELAB", "PAGELAB fullscreen starts, in ${if (activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) "landscape" else "portrait"}")
     }
 
@@ -51,7 +64,9 @@ class FullscreenHost {
         val holder = frame
         val activity = activity
         val held = heldOrientation
+        val page = shownPage
         shown = null
+        shownPage = null
         frame = null
         this.activity = null
         heldOrientation = null
@@ -65,9 +80,26 @@ class FullscreenHost {
         (holder.parent as? ViewGroup)?.removeView(holder)
         activity?.let { bars(it, it.window.decorView).show(WindowInsetsCompat.Type.systemBars()) }
         InsetHold.fullscreenEnds()
+        page?.let { onChanged?.invoke(it, false) }
     }
 
     fun owns(video: FullscreenVideo?): Boolean = video != null && shown === video
+
+    fun contentRect(aspect: Double): android.graphics.Rect? {
+        val holder = frame ?: return null
+        val shownAt = android.graphics.Rect()
+        if (!holder.getGlobalVisibleRect(shownAt) || shownAt.isEmpty) return null
+        if (!aspect.isFinite() || aspect <= 0.0) return shownAt
+        val width = shownAt.width()
+        val height = shownAt.height()
+        return if (width.toDouble() / height > aspect) {
+            val fitted = (height * aspect).toInt()
+            android.graphics.Rect(shownAt.left + (width - fitted) / 2, shownAt.top, shownAt.left + (width + fitted) / 2, shownAt.bottom)
+        } else {
+            val fitted = (width / aspect).toInt()
+            android.graphics.Rect(shownAt.left, shownAt.top + (height - fitted) / 2, shownAt.right, shownAt.top + (height + fitted) / 2)
+        }
+    }
 
     private fun bars(activity: Activity, view: View) = WindowCompat.getInsetsController(activity.window, view)
 }

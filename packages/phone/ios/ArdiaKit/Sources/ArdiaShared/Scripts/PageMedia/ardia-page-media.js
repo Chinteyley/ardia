@@ -211,6 +211,7 @@
     }
   };
 
+  const fullscreenHolds = (element) => { try { const shown = document.fullscreenElement; return !!shown && (shown === element || shown.contains(element)); } catch (_) { return false; } }; document.addEventListener("fullscreenchange", () => schedule(), true);
   const inPictureInPicture = (element) => {
     try {
       if (element.webkitPresentationMode === "picture-in-picture") return true;
@@ -246,7 +247,7 @@
       body.playback = playbackOf(element);
       body.canPictureInPicture = canPictureInPicture(element);
       body.inPictureInPicture = inPictureInPicture(element);
-      body.isFullscreen = element.webkitDisplayingFullscreen === true;
+      body.isFullscreen = element.webkitDisplayingFullscreen === true || fullscreenHolds(element); if (body.hasVideo) { try { body.aspect = Number(element.videoWidth) / Number(element.videoHeight) || 0; } catch (_) { body.aspect = 0; } }
       body.ended = isEnded(element);
     }
     const rounded = body.position;
@@ -529,9 +530,9 @@
         try { document.querySelectorAll("audio, video").forEach((one) => everyOne.add(one)); } catch (_) {}
         let paused = 0;
         everyOne.forEach((one) => {
-          if (engine && !isPlaying(one) && !isEnded(one) && !engine.pausedHere.has(one) && (engine.unasked.has(one) || (playingNow.has(one) && Date.now() - (askedPause.get(one) ?? -Infinity) > ASKED_PAUSE_MS))) claim(one);
+          if (engine && !(flags & 4 && fullscreenHolds(one)) && !isPlaying(one) && !isEnded(one) && !engine.pausedHere.has(one) && (engine.unasked.has(one) || (playingNow.has(one) && Date.now() - (askedPause.get(one) ?? -Infinity) > ASKED_PAUSE_MS))) claim(one);
           if (!isPlaying(one)) { playingNow.delete(one); return; }
-          if (one === spared || inPictureInPicture(one) || (flags & 2 && one.webkitDisplayingFullscreen === true)) return;
+          if (one === spared || inPictureInPicture(one) || (flags & 2 && one.webkitDisplayingFullscreen === true) || (flags & 4 && fullscreenHolds(one))) return;
           try { originalPause.call(one); paused += 1; departed.elements.set(one, ranAt); if (engine) engine.pausedHere.add(one); } catch (_) {}
         });
         leaving = null;
@@ -549,7 +550,7 @@
     if (!element) { lastSent = ""; schedule(); return false; }
     switch (name) {
       case "play": {
-        unclaim(element);
+        if (otherPlayback(element, stamp)) return false; else unclaim(element);
         const refused = () => { lastSent = ""; schedule(); };
         let answer;
         try { answer = originalPlay.call(element); } catch (_) { refused(); return false; }

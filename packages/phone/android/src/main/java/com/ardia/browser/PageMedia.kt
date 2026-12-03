@@ -46,9 +46,14 @@ internal class PageMedia(
 
     fun documentChanged() = publisher.documentChanged()
 
-    override fun leave(departure: Int, keepsPlaying: Boolean): Boolean = publisher.leave(departure, keepsPlaying)
+    override fun leave(departure: Int, keepsPlaying: Boolean, sparesFullscreen: Boolean): Boolean =
+        publisher.leave(departure, keepsPlaying, spares = { if (sparesFullscreen) SPARES_FULLSCREEN else 0 })
 
     override fun returned() = publisher.returned()
 
     override fun settingChanged(keepsPlaying: Boolean) = publisher.settingChanged(keepsPlaying)
+
+    companion object {
+        const val SPARES_FULLSCREEN = 4
+    }
 }

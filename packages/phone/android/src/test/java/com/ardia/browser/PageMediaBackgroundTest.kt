@@ -9,8 +9,8 @@ import org.junit.Test
 class PageMediaBackgroundTest {
     private class Target(override val pageId: String, override val isPrivate: Boolean = false) : PageMediaAwayTarget {
         val calls = ArrayList<String>()
-        override fun leave(departure: Int, keepsPlaying: Boolean): Boolean {
-            calls += "leave:$departure:$keepsPlaying"
+        override fun leave(departure: Int, keepsPlaying: Boolean, sparesFullscreen: Boolean): Boolean {
+            calls += if (sparesFullscreen) "leave:$departure:$keepsPlaying:spared" else "leave:$departure:$keepsPlaying"
             return true
         }
         override fun returned() {

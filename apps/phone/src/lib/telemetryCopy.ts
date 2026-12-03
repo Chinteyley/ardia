@@ -34,16 +34,11 @@ export const PHONE_WHATS_SENT: { title: string; items: SentItem[] }[] = [
         fields: ["app_launched", "legacy_import", "legacy_import_failures", "look_mode"],
       },
       {
-        text: "With each launch, your Picture in Picture settings: whether Keep playing in the background, the mini player and showing it in every space are on, and the skip length you chose",
-        fields: ["background_play", "mini_player", "mini_player_every_space", "media_skip_seconds"],
-        os: "android",
-      },
-      {
         text: "With each launch, the Appearance you chose: Glass or Classic, and Light, Dark, System or Match My Mac, and whether your Mac uses Glass or Classic",
         fields: ["interface_style", "mac_interface_style", "color_scheme"],
       },
       {
-        text: "With each launch, your Picture in Picture settings: whether the old Automatic Picture in Picture choice is on, whether Keep playing in the background, the mini player and showing it in every space are on, and the skip length you chose",
+        text: "With each launch, your Picture in Picture settings: whether Automatic Picture in Picture is on (on iPhone, the choice from before it left Settings), whether Keep playing in the background, the mini player and showing it in every space are on, and the skip length you chose",
         fields: ["auto_pip", "background_play", "mini_player", "mini_player_every_space", "media_skip_seconds"],
       },
       {
@@ -233,6 +228,12 @@ export const PHONE_WHATS_SENT: { title: string; items: SentItem[] }[] = [
       {
         text: "In the same daily counts, on iPhone: how often you left Ardia while a web video was in Picture in Picture or full screen, and how often it was still playing 5 seconds later with Ardia in the background. Counts only, never which video or page, and never while browsing privately",
         fields: ["web_videos_floated", "web_videos_kept_playing"],
+        os: "ios",
+      },
+      {
+        text: "In the same daily counts, on Android: how often a web video went into Picture in Picture, how often it floated by itself as you left Ardia or Android didn’t float it, and how often expanding its window brought you back to its tab. Counts only, never which video or page, and never while browsing privately",
+        fields: ["web_videos_floated", "auto_pip_started", "auto_pip_refused", "pip_returned_to_tab"],
+        os: "android",
       },
       {
         text: "In the same daily counts: how often the mini player appeared for a tab playing off screen (once each time something starts playing), and how often you tapped it to go back to the tab, closed it or used its buttons. Counts only, never which video, song or page, and never while browsing privately",

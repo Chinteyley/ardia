@@ -148,6 +148,8 @@ class PageMediaPublisher<R : Any>(
                 "ended" to report.ended,
                 "canPictureInPicture" to false,
                 "inPictureInPicture" to false,
+                "isFullscreen" to report.isFullscreen,
+                "aspect" to report.aspect,
             )
         }
     }

@@ -6,6 +6,8 @@ export const PICTURE_IN_PICTURE_COPY = {
   miniPlayerFooter: "Shows what’s playing on other tabs. Tap it to go back.",
   everySpace: "Show in every space",
   everySpaceFooter: "Not only in the space that’s playing.",
+  automatic: "Automatic Picture in Picture",
+  automaticFooter: "A video playing full screen floats when you leave Ardia.",
   skipLength: "Skip length",
   skipLengthFooter: "How far the skip buttons move.",
   seconds: (seconds: number) => `${seconds} seconds`,

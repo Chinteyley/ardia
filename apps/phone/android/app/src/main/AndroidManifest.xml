@@ -33,6 +33,7 @@
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density|fontScale|assetsPaths"
             android:exported="true"
             android:launchMode="singleTask"
+            android:supportsPictureInPicture="true"
             android:screenOrientation="${ardiaScreenOrientation}"
             android:theme="@style/AppTheme.Splash"
             android:windowSoftInputMode="adjustResize">

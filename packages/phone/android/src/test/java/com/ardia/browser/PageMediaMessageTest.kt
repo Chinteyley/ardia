@@ -94,7 +94,12 @@ class PageMediaMessageTest {
         assertTrue(id, PageMediaMessage.token(message.token) == message.token)
         when (message) {
             is PageMediaMessage.Left -> assertTrue(id, message.outcome in PageMediaLeaveOutcome.entries && message.departure >= 0)
-            is PageMediaMessage.Report -> assertTrue(id, !message.report.ended || message.report.state == PageMediaState.Paused)
+            is PageMediaMessage.Report -> {
+                assertTrue(id, !message.report.ended || message.report.state == PageMediaState.Paused)
+                assertTrue("$id aspect", message.report.aspect == 0.0 || message.report.aspect in PageMediaMessage.NARROWEST_ASPECT..PageMediaMessage.WIDEST_ASPECT)
+                val (width, height) = PageMediaFloat.aspect(message.report.aspect)
+                assertTrue("$id window", width.toDouble() / height in (1 / 2.39)..2.39)
+            }
             is PageMediaMessage.Undone -> {
                 assertTrue("$id generation", message.generation in 1..Int.MAX_VALUE)
                 assertTrue("$id counts", message.resumed in 0..PageMediaMessage.MOST_COUNTED && message.refused in 0..PageMediaMessage.MOST_COUNTED && message.resumed + message.refused > 0)
@@ -112,7 +117,7 @@ class PageMediaMessageTest {
     fun everySharedHostileValueInTheLeaveAndDepartureMessagesSettlesCleanOrNotAtAll() {
         val shapes = mapOf(
             "left" to JSONObject().put("type", "left").put("token", "abcdef0123").put("outcome", "refused").put("departure", 2),
-            "media" to JSONObject().put("type", "media").put("token", "abcdef0123").put("state", "paused").put("plays", 1).put("ended", true),
+            "media" to JSONObject().put("type", "media").put("token", "abcdef0123").put("state", "paused").put("plays", 1).put("ended", true).put("aspect", 1.5).put("isFullscreen", true),
             "undone" to JSONObject().put("type", "undone").put("token", "abcdef0123").put("generation", 3).put("resumed", 1).put("refused", 0),
             "answer" to JSONObject().put("type", "answer").put("token", "abcdef0123").put("answer", 4).put("value", 2),
             "hello" to JSONObject().put("type", "hello").put("token", "abcdef0123").put("keepsPlaying", true),

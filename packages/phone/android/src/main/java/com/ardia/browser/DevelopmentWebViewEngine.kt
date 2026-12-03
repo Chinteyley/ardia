@@ -43,7 +43,7 @@ class DevelopmentWebViewEngine(
     internal val mainHandler = Handler(Looper.getMainLooper())
     internal val scripts = PageScriptSources(appContext.assets)
     private val mediaKeeper = PageMediaKeeper()
-    private val roster = LivePageRoster<WebViewPage>(liveLimit) { mediaKeeper.kept(SystemClock.uptimeMillis()) }
+    internal val roster = LivePageRoster<WebViewPage>(liveLimit) { mediaKeeper.kept(SystemClock.uptimeMillis()) }
     var onPageMedia: ((Map<String, Any?>) -> Unit)? = null
     private val contextWrappers = WeakHashMap<MutableContextWrapper, Unit>()
     private var hostActivity: Context? = null
@@ -272,7 +272,7 @@ class DevelopmentWebViewEngine(
         mediaAway.took(payload)
     }
 
-    private val mediaSettings = PageMediaSettingsStore(appContext)
+    internal val mediaSettings = PageMediaSettingsStore(appContext)
 
     internal fun mediaKeepsPlaying(): Boolean = mediaSettings.current.keepsPlaying
 
@@ -280,7 +280,7 @@ class DevelopmentWebViewEngine(
 
     private val mediaAwayCheck: Runnable = Runnable { mediaAway.fire() }
 
-    private val mediaAway: PageMediaBackground = PageMediaBackground(
+    internal val mediaAway: PageMediaBackground = PageMediaBackground(
         settings = { mediaSettings.current },
         targets = { roster.allPages.map { it.media } },
         clock = SystemClock::uptimeMillis,
@@ -331,14 +331,14 @@ class DevelopmentWebViewEngine(
 
     fun parksMedia(view: android.view.View): Boolean = mediaParking.holds(view)
 
-    fun mediaCommand(pageId: String, command: String, seconds: Double?): Boolean {
+    fun mediaCommand(pageId: String, command: String, seconds: Double?, playback: Int? = null, frame: String? = null): Boolean {
         val page = roster.page(pageId) ?: return false
         val now = SystemClock.uptimeMillis()
         if (command == "play") {
             mediaKeeper.playAsked(pageId, now)
             settleParking(page, now)
         }
-        val sent = page.media.command(command, seconds)
+        val sent = page.media.command(command, seconds, playback, frame)
         if (!sent && command == "play") mediaKeeper.playRefused(pageId)
         mediaSettleSoon()
         return sent

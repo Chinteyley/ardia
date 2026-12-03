@@ -6,7 +6,7 @@ interface PageMediaAwayTarget {
     val pageId: String
     val isPrivate: Boolean
 
-    fun leave(departure: Int, keepsPlaying: Boolean): Boolean
+    fun leave(departure: Int, keepsPlaying: Boolean, sparesFullscreen: Boolean = false): Boolean
 
     fun returned()
 
@@ -76,12 +76,12 @@ internal class PageMediaBackground(
         settle()
     }
 
-    fun left() {
+    fun left(sparing: String? = null) {
         if (!inFront) return
         inFront = false
         departure = if (departure >= Int.MAX_VALUE - 1) 1 else departure + 1
         val keeps = settings().keepsPlaying
-        for (target in targets()) target.leave(departure, keeps)
+        for (target in targets()) target.leave(departure, keeps, sparesFullscreen = target.pageId == sparing)
         settle()
     }
 
