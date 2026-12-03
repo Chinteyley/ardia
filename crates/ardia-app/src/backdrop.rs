@@ -6,7 +6,7 @@ use std::sync::Arc;
 use ardia_ui::host::PinnedBackdrop;
 use ardia_ui::primitives::favicon::Favicon;
 use ardia_ui::primitives::site_icons::SiteIcon;
-use gpui::{Image, ImageFormat};
+use gpui::{Image, ImageFormat, RenderImage};
 use image::{Rgba, RgbaImage};
 
 use crate::coordinator::AppCoordinator;
@@ -20,6 +20,7 @@ pub const DARK_RING_OPACITY: f32 = 0.75;
 pub const DARK_SATURATION: f32 = 2.0;
 pub const DARK_BRIGHTNESS: f32 = -0.1;
 pub const MAX_BACKDROPS: usize = 64;
+pub const MAX_BLURRED_ICONS: usize = 8;
 pub const MAX_BACKDROP_PIXELS: f32 = 1024.0;
 pub const MAX_SOURCE_SIDE: u32 = 256;
 
@@ -101,44 +102,74 @@ impl BackdropKey {
             glass: look.glass,
         }
     }
+
+    pub fn source(&self) -> u64 {
+        self.source
+    }
 }
 
 #[derive(Default)]
 pub struct BackdropCache {
-    ready: HashMap<BackdropKey, Arc<Image>>,
-    pending: HashSet<BackdropKey>,
-    failed: HashSet<BackdropKey>,
+    ready: HashMap<BackdropKey, Arc<RenderImage>>,
+    blurred: HashMap<u64, Arc<BlurredIcon>>,
+    blurring: HashSet<u64>,
+    failed: HashSet<u64>,
+    retired: Vec<Arc<RenderImage>>,
 }
 
 impl BackdropCache {
-    pub fn get(&self, key: &BackdropKey) -> Option<Arc<Image>> {
+    pub fn get(&self, key: &BackdropKey) -> Option<Arc<RenderImage>> {
         self.ready.get(key).cloned()
     }
 
-    pub fn begin(&mut self, key: BackdropKey) -> bool {
-        !self.ready.contains_key(&key) && !self.failed.contains(&key) && self.pending.insert(key)
+    pub fn blurred(&self, source: u64) -> Option<Arc<BlurredIcon>> {
+        self.blurred.get(&source).cloned()
     }
 
-    pub fn abandon(&mut self, key: BackdropKey) {
-        self.pending.remove(&key);
+    pub fn begin(&mut self, source: u64) -> bool {
+        !self.blurred.contains_key(&source)
+            && !self.failed.contains(&source)
+            && self.blurring.insert(source)
     }
 
-    pub fn finish(&mut self, key: BackdropKey, image: Option<Arc<Image>>) {
-        self.pending.remove(&key);
-        match image {
-            Some(image) => {
-                if self.ready.len() >= MAX_BACKDROPS {
-                    self.ready.clear();
+    pub fn gave_up(&self, source: u64) -> bool {
+        self.failed.contains(&source)
+    }
+
+    pub fn abandon(&mut self, source: u64) {
+        self.blurring.remove(&source);
+    }
+
+    pub fn finish(&mut self, source: u64, blurred: Option<BlurredIcon>) {
+        self.blurring.remove(&source);
+        match blurred {
+            Some(blurred) => {
+                if self.blurred.len() >= MAX_BLURRED_ICONS {
+                    self.blurred.clear();
                 }
-                self.ready.insert(key, image);
+                self.blurred.insert(source, Arc::new(blurred));
             }
             None => {
                 if self.failed.len() >= MAX_BACKDROPS {
                     self.failed.clear();
                 }
-                self.failed.insert(key);
+                self.failed.insert(source);
             }
         }
+    }
+
+    pub fn keep(&mut self, key: BackdropKey, image: Arc<RenderImage>) {
+        if !self.ready.contains_key(&key) && self.ready.len() >= MAX_BACKDROPS {
+            self.retired
+                .extend(self.ready.drain().map(|(_, image)| image));
+        }
+        if let Some(replaced) = self.ready.insert(key, image) {
+            self.retired.push(replaced);
+        }
+    }
+
+    pub fn take_retired(&mut self) -> Vec<Arc<RenderImage>> {
+        std::mem::take(&mut self.retired)
     }
 }
 
@@ -299,21 +330,13 @@ pub fn color_controls(pixel: [f32; 4], saturation: f32, brightness: f32) -> [f32
     [shift(r), shift(g), shift(b), a]
 }
 
-fn dark_ring(plain: &Plane) -> Plane {
-    let pixels = plain
-        .pixels
-        .iter()
-        .map(|p| {
-            let [r, g, b, a] =
-                color_controls([p.r, p.g, p.b, p.a], DARK_SATURATION, DARK_BRIGHTNESS);
-            Pixel { r, g, b, a }
-        })
-        .collect();
-    Plane {
-        width: plain.width,
-        height: plain.height,
-        pixels,
-    }
+fn dark_ring(pixel: Pixel) -> Pixel {
+    let [r, g, b, a] = color_controls(
+        [pixel.r, pixel.g, pixel.b, pixel.a],
+        DARK_SATURATION,
+        DARK_BRIGHTNESS,
+    );
+    Pixel { r, g, b, a }
 }
 
 fn rounded_coverage(x: f32, y: f32, width: f32, height: f32, radius: f32) -> f32 {
@@ -328,7 +351,23 @@ fn rounded_coverage(x: f32, y: f32, width: f32, height: f32, radius: f32) -> f32
     (0.5 - distance).clamp(0.0, 1.0)
 }
 
+pub struct BlurredIcon {
+    plain: Plane,
+}
+
+impl BlurredIcon {
+    pub fn of(source: &RgbaImage) -> BlurredIcon {
+        BlurredIcon {
+            plain: blur(&Plane::from_image(source)),
+        }
+    }
+}
+
 pub fn render_backdrop(source: &RgbaImage, look: &PinnedBackdrop) -> Option<RgbaImage> {
+    compose_backdrop(&BlurredIcon::of(source), look)
+}
+
+pub fn compose_backdrop(icon: &BlurredIcon, look: &PinnedBackdrop) -> Option<RgbaImage> {
     let scale = look.scale.max(1.0);
     let width = (look.width * scale).round();
     let height = (look.height * scale).round();
@@ -339,13 +378,8 @@ pub fn render_backdrop(source: &RgbaImage, look: &PinnedBackdrop) -> Option<Rgba
     {
         return None;
     }
-    let plain = blur(&Plane::from_image(source));
+    let plain = &icon.plain;
     let classic_dark = look.dark && !look.glass;
-    let ring_image = if classic_dark {
-        dark_ring(&plain)
-    } else {
-        blur_copy(&plain)
-    };
     let big_w = width * SPREAD;
     let big_h = height * SPREAD;
     let fit = (big_w / plain.width as f32).max(big_h / plain.height as f32);
@@ -371,14 +405,21 @@ pub fn render_backdrop(source: &RgbaImage, look: &PinnedBackdrop) -> Option<Rgba
     for (x, y, pixel) in out.enumerate_pixels_mut() {
         let cx = x as f32 + 0.5;
         let cy = y as f32 + 0.5;
+        let outer = rounded_coverage(cx, cy, width, height, radius);
+        if outer <= 0.0 {
+            continue;
+        }
         let u = (cx + inset_x - left) / fit;
         let v = (cy + inset_y - top) / fit;
-        let fill = plain.sample(u, v).scaled(tint_opacity).over(backing);
-        let ring = ring_image
-            .sample(u, v)
-            .scaled(ring_opacity)
-            .over(ring_backing);
-        let outer = rounded_coverage(cx, cy, width, height, radius);
+        let blurred = plain.sample(u, v);
+        let fill = blurred.scaled(tint_opacity).over(backing);
+        let ring = if classic_dark {
+            dark_ring(blurred)
+        } else {
+            blurred
+        }
+        .scaled(ring_opacity)
+        .over(ring_backing);
         let inner = rounded_coverage(
             cx - stroke,
             cy - stroke,
@@ -396,14 +437,6 @@ pub fn render_backdrop(source: &RgbaImage, look: &PinnedBackdrop) -> Option<Rgba
     Some(out)
 }
 
-fn blur_copy(plain: &Plane) -> Plane {
-    Plane {
-        width: plain.width,
-        height: plain.height,
-        pixels: plain.pixels.clone(),
-    }
-}
-
 fn to_rgba(pixel: Pixel) -> Rgba<u8> {
     let a = pixel.a.clamp(0.0, 1.0);
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -418,50 +451,71 @@ fn to_rgba(pixel: Pixel) -> Rgba<u8> {
     ])
 }
 
-pub fn backdrop_image(source: &BackdropSource, look: &PinnedBackdrop) -> Option<Arc<Image>> {
-    let raster = render_backdrop(&source.raster()?, look)?;
-    let mut png = Cursor::new(Vec::new());
-    raster.write_to(&mut png, image::ImageFormat::Png).ok()?;
-    Some(Arc::new(Image::from_bytes(
-        ImageFormat::Png,
-        png.into_inner(),
-    )))
+pub fn backdrop_image(raster: RgbaImage) -> Arc<RenderImage> {
+    Arc::new(RenderImage::new([image::Frame::new(
+        ardia_ui::content::drag_card::bgra_from_rgba(raster),
+    )]))
 }
 
 impl AppCoordinator {
-    pub fn pinned_backdrop(&self, icon: &Favicon, look: PinnedBackdrop) -> Option<Arc<Image>> {
+    pub fn pinned_backdrop(
+        &self,
+        icon: &Favicon,
+        look: PinnedBackdrop,
+    ) -> Option<Arc<RenderImage>> {
         let source = BackdropSource::of(icon, look.dark)?;
         let key = BackdropKey::new(&source, &look);
-        {
+        let blurred = {
             let mut bridge = self.bridge.lock();
             if let Some(found) = bridge.backdrops.get(&key) {
                 return Some(found);
             }
-            if !bridge.backdrops.begin(key) {
-                return None;
+            match bridge.backdrops.blurred(key.source()) {
+                Some(blurred) => blurred,
+                None => {
+                    let start = bridge.backdrops.begin(key.source());
+                    let waiting = !bridge.backdrops.gave_up(key.source());
+                    drop(bridge);
+                    if start {
+                        self.blur_backdrop_source(source, key.source());
+                    }
+                    if waiting {
+                        ardia_telemetry::counts::count("selected_tile_plain_ring_frames");
+                    }
+                    return None;
+                }
             }
-        }
+        };
+        let image = backdrop_image(compose_backdrop(&blurred, &look)?);
+        self.bridge.lock().backdrops.keep(key, Arc::clone(&image));
+        Some(image)
+    }
+
+    pub fn take_retired_backdrops(&self) -> Vec<Arc<RenderImage>> {
+        self.bridge.lock().backdrops.take_retired()
+    }
+
+    fn blur_backdrop_source(&self, source: BackdropSource, id: u64) {
         let me = self.weak();
         let carried = crate::counted::carried();
         let spawned = std::thread::Builder::new()
             .name("ardia-pinned-backdrop".into())
             .spawn(move || {
                 let _counting = carried.enter();
-                let image = backdrop_image(&source, &look);
+                let blurred = source.raster().map(|raster| BlurredIcon::of(&raster));
                 if let Some(coordinator) = me.upgrade() {
-                    coordinator.post(move |coordinator| coordinator.backdrop_ready(key, image));
+                    coordinator.post(move |coordinator| coordinator.backdrop_blurred(id, blurred));
                 }
             });
         if let Err(problem) = spawned {
             log::debug!("the pinned backdrop wasn't drawn: {problem}");
-            self.bridge.lock().backdrops.abandon(key);
+            self.bridge.lock().backdrops.abandon(id);
         }
-        None
     }
 
-    fn backdrop_ready(&self, key: BackdropKey, image: Option<Arc<Image>>) {
-        let drawn = image.is_some();
-        self.bridge.lock().backdrops.finish(key, image);
+    fn backdrop_blurred(&self, source: u64, blurred: Option<BlurredIcon>) {
+        let drawn = blurred.is_some();
+        self.bridge.lock().backdrops.finish(source, blurred);
         if !drawn {
             return;
         }
@@ -573,12 +627,20 @@ mod tests {
         let mut cache = BackdropCache::default();
         let source = BackdropSource::Site(SiteIcon::Github, true);
         let key = BackdropKey::new(&source, &look(true));
-        assert!(cache.begin(key));
-        assert!(!cache.begin(key), "one render per key at a time");
-        let image = backdrop_image(&source, &look(true)).unwrap();
-        cache.finish(key, Some(Arc::clone(&image)));
+        assert!(cache.begin(key.source()));
+        assert!(!cache.begin(key.source()), "one blur per icon at a time");
+        cache.finish(
+            key.source(),
+            Some(BlurredIcon::of(&source.raster().unwrap())),
+        );
+        assert!(
+            !cache.begin(key.source()),
+            "the blur is kept for every size"
+        );
+        let blurred = cache.blurred(key.source()).unwrap();
+        let image = backdrop_image(compose_backdrop(&blurred, &look(true)).unwrap());
+        cache.keep(key, Arc::clone(&image));
         assert!(Arc::ptr_eq(&cache.get(&key).unwrap(), &image));
-        assert!(!cache.begin(key));
         let light = BackdropKey::new(&BackdropSource::Site(SiteIcon::Github, false), &look(false));
         assert_ne!(key, light);
         let wider = BackdropKey::new(
@@ -589,11 +651,68 @@ mod tests {
             },
         );
         assert_ne!(key, wider);
+        assert_eq!(key.source(), wider.source());
         assert!(cache.get(&wider).is_none());
+        assert!(cache.take_retired().is_empty());
     }
 
     #[test]
-    fn the_host_hook_draws_off_the_main_thread_and_reuses_the_raster() {
+    fn rasters_past_the_cap_are_retired_for_the_window_to_drop() {
+        let mut cache = BackdropCache::default();
+        let source = BackdropSource::Site(SiteIcon::Github, true);
+        let blurred = BlurredIcon::of(&source.raster().unwrap());
+        let sized = |width: f32| PinnedBackdrop {
+            width,
+            ..look(true)
+        };
+        for step in 0..MAX_BACKDROPS {
+            let look = sized(50.0 + step as f32 * 0.5);
+            let image = backdrop_image(compose_backdrop(&blurred, &look).unwrap());
+            cache.keep(BackdropKey::new(&source, &look), image);
+        }
+        assert!(cache.take_retired().is_empty());
+        let next = sized(200.0);
+        let image = backdrop_image(compose_backdrop(&blurred, &next).unwrap());
+        cache.keep(BackdropKey::new(&source, &next), Arc::clone(&image));
+        assert_eq!(cache.take_retired().len(), MAX_BACKDROPS);
+        assert!(
+            cache.take_retired().is_empty(),
+            "each raster is handed over once"
+        );
+        let redrawn = backdrop_image(compose_backdrop(&blurred, &next).unwrap());
+        cache.keep(BackdropKey::new(&source, &next), redrawn);
+        let replaced = cache.take_retired();
+        assert_eq!(replaced.len(), 1);
+        assert!(Arc::ptr_eq(&replaced[0], &image));
+    }
+
+    #[test]
+    fn a_composed_raster_matches_a_fresh_render_at_every_width() {
+        let mut icon = RgbaImage::new(48, 48);
+        for (x, y, pixel) in icon.enumerate_pixels_mut() {
+            *pixel = Rgba([(x * 5) as u8, (y * 5) as u8, 200, 255]);
+        }
+        let blurred = BlurredIcon::of(&icon);
+        for glass in [false, true] {
+            for dark in [false, true] {
+                for width in [50.0, 61.5, 88.0] {
+                    let look = PinnedBackdrop {
+                        width,
+                        glass,
+                        dark,
+                        ..look(dark)
+                    };
+                    assert_eq!(
+                        compose_backdrop(&blurred, &look),
+                        render_backdrop(&icon, &look)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_host_hook_blurs_once_and_draws_every_width_at_once() {
         let store = Arc::new(ardia_state::BrowserStore::in_memory(
             ardia_state::BrowserState::from_session(
                 ardia_state::persistence::session::SessionData::fresh(
@@ -628,8 +747,29 @@ mod tests {
         };
         let again = app.pinned_backdrop(&icon, look(true)).unwrap();
         assert!(Arc::ptr_eq(&first, &again));
-        let decoded = image::load_from_memory(&first.bytes).unwrap();
-        assert_eq!((decoded.width(), decoded.height()), (132, 80));
+        assert_eq!(
+            first.size(0),
+            gpui::size(gpui::DevicePixels(132), gpui::DevicePixels(80))
+        );
+        for width in [66.5, 67.0, 80.0, 52.5] {
+            let resized = app
+                .pinned_backdrop(
+                    &icon,
+                    PinnedBackdrop {
+                        width,
+                        ..look(true)
+                    },
+                )
+                .expect("a resized tile gets its ring on the same frame");
+            assert_eq!(
+                resized.size(0),
+                gpui::size(
+                    gpui::DevicePixels((width * 2.0).round() as i32),
+                    gpui::DevicePixels(80)
+                )
+            );
+        }
+        assert!(app.take_retired_backdrops().is_empty());
     }
 
     #[test]
@@ -645,12 +785,13 @@ mod tests {
         assert!(source.raster().is_none());
         let key = BackdropKey::new(&source, &look(true));
         let mut cache = BackdropCache::default();
-        assert!(cache.begin(key));
-        cache.finish(key, None);
+        assert!(cache.begin(key.source()));
+        cache.finish(key.source(), None);
         assert!(
-            !cache.begin(key),
+            !cache.begin(key.source()),
             "a backdrop that couldn't be drawn isn't tried again on every redraw"
         );
+        assert!(cache.gave_up(key.source()));
     }
 
     #[test]

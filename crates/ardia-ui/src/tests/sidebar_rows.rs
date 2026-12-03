@@ -243,6 +243,26 @@ fn a_selected_colourful_tile_asks_for_its_blurred_backdrop(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn the_pinned_grid_drops_the_backdrops_the_host_retired(cx: &mut TestAppContext) {
+    let browser = Browser::open(cx);
+    let tile = browser.new_tab(cx, "https://www.google.com/");
+    browser.act(
+        cx,
+        ardia_state::Action::SetPin {
+            tab: tile.clone(),
+            pin: Some(ardia_state::model::TabPin::TILE),
+        },
+    );
+    browser
+        .host
+        .retire_backdrop(std::sync::Arc::new(gpui::RenderImage::new([
+            image::Frame::new(image::RgbaImage::new(2, 2)),
+        ])));
+    browser.act(cx, ardia_state::Action::ActivateTab { tab: tile });
+    assert_eq!(browser.host.retired_backdrops_left(), 0);
+}
+
+#[gpui::test]
 fn a_tab_with_a_peek_open_shows_the_peeked_page_badge(cx: &mut TestAppContext) {
     let browser = Browser::open(cx);
     let source = browser.active();

@@ -316,7 +316,8 @@ struct Recorded {
     favicons: HashMap<String, Arc<Image>>,
     page_favicons: HashMap<String, Arc<Image>>,
     inkers: HashMap<String, crate::primitives::favicon::FaviconInker>,
-    backdrop: Option<Arc<Image>>,
+    backdrop: Option<Arc<gpui::RenderImage>>,
+    retired_backdrops: Vec<Arc<gpui::RenderImage>>,
     backdrop_asks: Vec<(
         crate::primitives::favicon::Favicon,
         crate::host::PinnedBackdrop,
@@ -865,8 +866,16 @@ impl MockUiHost {
         self.recorded.lock().confirm_answer = answer;
     }
 
-    pub fn set_pinned_backdrop(&self, image: Option<Arc<Image>>) {
+    pub fn set_pinned_backdrop(&self, image: Option<Arc<gpui::RenderImage>>) {
         self.recorded.lock().backdrop = image;
+    }
+
+    pub fn retire_backdrop(&self, image: Arc<gpui::RenderImage>) {
+        self.recorded.lock().retired_backdrops.push(image);
+    }
+
+    pub fn retired_backdrops_left(&self) -> usize {
+        self.recorded.lock().retired_backdrops.len()
     }
 
     pub fn set_report(&self, report: Option<crate::report::state::ReportView>) {
@@ -1885,10 +1894,14 @@ impl UiHost for MockUiHost {
         &self,
         icon: &crate::primitives::favicon::Favicon,
         look: crate::host::PinnedBackdrop,
-    ) -> Option<Arc<Image>> {
+    ) -> Option<Arc<gpui::RenderImage>> {
         let mut recorded = self.recorded.lock();
         recorded.backdrop_asks.push((icon.clone(), look));
         recorded.backdrop.clone()
+    }
+
+    fn take_retired_backdrops(&self) -> Vec<Arc<gpui::RenderImage>> {
+        std::mem::take(&mut self.recorded.lock().retired_backdrops)
     }
 
     fn favicon_inker(&self, url: &str) -> Option<crate::primitives::favicon::FaviconInker> {
