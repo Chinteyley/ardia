@@ -94,9 +94,8 @@ class FullscreenHost {
         if (shown === video) hide(reason) else if (leftBehind?.first === video) leftBehind = null
     }
 
-    fun showLeftBehind(activity: Activity?) {
+    fun showLeftBehind(activity: Activity) {
         val (video, page) = leftBehind ?: return
-        activity ?: return
         leftBehind = null
         if (shown == null) show(activity, video, page) else video.exit()
     }

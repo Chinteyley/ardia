@@ -179,8 +179,8 @@ object PictureInPicture {
         rule.leaving()
     }
 
-    fun resumed() {
-        fullscreen?.showLeftBehind(activity())
+    fun resumed(activity: Activity) {
+        fullscreen?.showLeftBehind(activity)
         rule.resumed()
     }
 

@@ -64,7 +64,7 @@ class BrowserActivity : ReactActivity() {
     override fun onResume() {
         super.onResume()
         SystemBars.apply(window)
-        PictureInPicture.resumed()
+        PictureInPicture.resumed(this)
     }
 
     override fun onStop() {
