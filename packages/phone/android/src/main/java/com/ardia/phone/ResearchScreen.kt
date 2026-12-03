@@ -213,6 +213,7 @@ private fun Content(session: ResearchSession, host: BrowseForMeHost) {
         }
         return
     }
+    if (phase is ResearchSession.Phase.NeedsChatGPT) return NeedsChatGPT(session, phase, host)
     val secondary = SystemPalette.secondaryLabel.current
     val label = SystemPalette.label.current
     SelectionContainer {
@@ -229,42 +230,27 @@ private fun Content(session: ResearchSession, host: BrowseForMeHost) {
             }
         }
     }
-    val writer = session.writer
-    if (phase is ResearchSession.Phase.Done && writer != null) WriterNote(session, writer, host)
 }
 
 @Composable
-private fun WriterNote(session: ResearchSession, writer: ResearchSession.Writer, host: BrowseForMeHost) {
+private fun NeedsChatGPT(session: ResearchSession, phase: ResearchSession.Phase.NeedsChatGPT, host: BrowseForMeHost) {
     val account by host.account.state.collectAsState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val note = when (writer) {
-        is ResearchSession.Writer.ChatGPT -> "Written by ChatGPT (${writer.model}) on your plan from the pages above. Check them for anything important."
-        is ResearchSession.Writer.OnDevice -> writer.fallback?.let { "$it Gemini Nano wrote this on your phone instead." } ?: "Written on this phone by Gemini Nano from the pages above. Check them for anything important."
-        is ResearchSession.Writer.Excerpts -> writer.reason
-    }
-    val symbol = when (writer) {
-        is ResearchSession.Writer.Excerpts -> ArdiaSymbols.docText
-        else -> ArdiaSymbols.sparkles
-    }
-    Column(Modifier.padding(top = Spacing.small), verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.tight)) {
-            Icon(symbol, null, Modifier.size(16.dp).padding(top = 1.dp), tint = SystemPalette.secondaryLabel.current)
-            Text(note, style = ArdiaType.footnote, color = SystemPalette.secondaryLabel.current)
-        }
-        if (writer is ResearchSession.Writer.Excerpts && session.geminiNanoMissing == OnDeviceWriter.Availability.Downloading.telemetry) GeminiNanoDownload(session)
-        if (!account.isConnected && !session.forcesExcerpts) {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
-                ContinueWithChatGPT(account.isSigningIn) {
-                    val activity = context.findActivity() ?: return@ContinueWithChatGPT
-                    scope.launch { if (host.account.signIn(activity)) session.rewrite() }
-                }
-                Text(
-                    account.problem ?: "Better answers from your ChatGPT Plus or Pro plan. Nothing goes through a server of ours.",
-                    style = ArdiaType.footnote,
-                    color = if (account.problem == null) SystemPalette.secondaryLabel.current else SystemPalette.red.current,
-                )
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+        phase.note?.let { Text(it, style = ArdiaType.body, color = SystemPalette.secondaryLabel.current) }
+        if (session.geminiNanoMissing == OnDeviceWriter.Availability.Downloading.telemetry) GeminiNanoDownload(session)
+        Text("Continue with ChatGPT to use Browse for Me on this phone. It takes ChatGPT Plus or Pro.", style = ArdiaType.body, color = SystemPalette.label.current)
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
+            ContinueWithChatGPT(account.isSigningIn) {
+                val activity = context.findActivity() ?: return@ContinueWithChatGPT
+                scope.launch { if (host.account.signIn(activity)) session.rewrite() }
             }
+            Text(
+                account.problem ?: "Your search and the text of the pages go straight from this phone to OpenAI, never through a server of ours.",
+                style = ArdiaType.footnote,
+                color = if (account.problem == null) SystemPalette.secondaryLabel.current else SystemPalette.red.current,
+            )
         }
     }
 }
@@ -272,15 +258,16 @@ private fun WriterNote(session: ResearchSession, writer: ResearchSession.Writer,
 @Composable
 private fun GeminiNanoDownload(session: ResearchSession) {
     val download by OnDeviceWriter.download.collectAsState()
-    when (val state = download) {
-        is OnDeviceWriter.Download.Ready -> Row { Pill("Rewrite with Gemini Nano", prominent = true) { session.rewrite(afterGeminiNanoDownload = true) } }
-        is OnDeviceWriter.Download.Running -> Text(
-            state.fraction?.let { "Downloading Gemini Nano… ${(it * 100).roundToInt()}%. You can rewrite this answer with it when it’s done." } ?: "Downloading Gemini Nano… You can rewrite this answer with it when it’s done.",
-            style = ArdiaType.footnote,
-            color = SystemPalette.secondaryLabel.current,
-        )
-        else -> Unit
+    val state = download
+    LaunchedEffect(state is OnDeviceWriter.Download.Ready) {
+        if (state is OnDeviceWriter.Download.Ready) session.rewrite(afterGeminiNanoDownload = true)
     }
+    if (state !is OnDeviceWriter.Download.Running) return
+    Text(
+        state.fraction?.let { "Gemini Nano is downloading to this phone (${(it * 100).roundToInt()}%). Your answer is written here when it’s done." } ?: "Gemini Nano is downloading to this phone. Your answer is written here when it’s done.",
+        style = ArdiaType.body,
+        color = SystemPalette.secondaryLabel.current,
+    )
 }
 
 @Composable

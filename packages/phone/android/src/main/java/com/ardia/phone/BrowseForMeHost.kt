@@ -55,7 +55,7 @@ internal class BrowseForMeHost private constructor(context: Context) {
             it.dismiss()
         }
         val filter = if (PhonePages.hasEngine()) PhonePages.blocking.pageFilter(isPrivate = true) else null
-        val made = ResearchSession(activity, trimmed, forcesExcerpts = false, chatGPT = account, filter = filter)
+        val made = ResearchSession(activity, trimmed, chatGPT = account, filter = filter)
         made.onSettled = { report(it) }
         session = made
         made.start()
@@ -119,11 +119,11 @@ internal class BrowseForMeHost private constructor(context: Context) {
     }
 
     private fun outcome(settled: ResearchSession): String {
+        if (settled.phase is ResearchSession.Phase.NeedsChatGPT) return "needs_chatgpt"
         if (settled.phase is ResearchSession.Phase.Failed) return "failed"
         return when (settled.writer) {
-            is ResearchSession.Writer.ChatGPT -> "chatgpt"
-            is ResearchSession.Writer.OnDevice -> "on_device"
-            is ResearchSession.Writer.Excerpts -> "excerpts"
+            ResearchSession.Writer.ChatGPT -> "chatgpt"
+            ResearchSession.Writer.OnDevice -> "on_device"
             null -> "failed"
         }
     }

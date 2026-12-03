@@ -31,7 +31,9 @@ internal object OnDeviceWriter {
         WriteFailed("write_failed", "Gemini Nano couldn’t answer this one"),
         ;
 
-        val excerptsNote: String get() = "${reason ?: "Gemini Nano didn’t start"}, so here are the most relevant lines from the pages."
+        val isMomentary: Boolean get() = this == Busy || this == Failed || this == WriteFailed
+
+        val explainsItself: Boolean get() = this != NotOffered && this != Downloading
 
         companion object {
             fun of(status: Int): Availability = when (status) {

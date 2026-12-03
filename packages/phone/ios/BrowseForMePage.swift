@@ -46,7 +46,7 @@ struct BrowseForMePage: View {
         "Browse for Me",
         subtitle: account.isConnected
           ? Text("Answers come from your ChatGPT plan. When it can’t answer, Apple Intelligence writes them on this iPhone.")
-          : Text("Answers are written on this iPhone by Apple Intelligence. Connect ChatGPT Plus or Pro for better answers from your own plan."),
+          : Text("Answers are written on this iPhone by Apple Intelligence. Without it, Browse for Me needs your ChatGPT Plus or Pro plan."),
         systemImage: "sparkle.magnifyingglass",
         tint: SettingsTint.nightShade
       )

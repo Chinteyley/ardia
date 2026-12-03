@@ -67,31 +67,7 @@ import Testing
     #expect(prompt.count < 3400)
   }
 
-  @Test func extractiveAnswerCitesItsSources() {
-    let sources = [
-      ResearchSource(id: 1, url: URL(string: "https://a.com")!, title: "A", siteName: "A", paragraphs: [
-        "Mount Everest is 8,849 metres tall according to the 2020 survey. It sits on the border of Nepal and China.",
-      ]),
-      ResearchSource(id: 2, url: URL(string: "https://b.com")!, title: "B", siteName: "B", paragraphs: [
-        "Climbers usually reach the summit of Everest in May, when the jet stream moves north.",
-      ]),
-    ]
-    let answer = ResearchDigest.extractiveAnswer(query: "how tall is mount everest", sources: sources)
-    let lines = answer.split(separator: "\n")
-    #expect(lines.first == "- Mount Everest is 8,849 metres tall according to the 2020 survey. [1]")
-    #expect(lines.allSatisfy { $0.hasPrefix("- ") && $0.hasSuffix("]") })
-  }
-
   @Test func answersAreBriefUnlessTheQueryAsksForDetail() {
-    let paragraphs = (1...10).map { "Mount Everest fact number \($0) is about how tall the mountain stands above the sea." }
-    let sources = [ResearchSource(id: 1, url: URL(string: "https://a.com")!, title: "A", siteName: "A", paragraphs: paragraphs)]
-    #expect(ResearchDigest.extractiveAnswer(query: "how tall is mount everest", sources: sources).split(separator: "\n").count == 3)
-    #expect(ResearchDigest.extractiveAnswer(query: "explain mount everest's height in detail", sources: sources).split(separator: "\n").count == 8)
-    #expect(ResearchDigest.asksForDetail("how to climb mount everest"))
-    #expect(ResearchDigest.asksForDetail("list the tallest mountains"))
-    #expect(ResearchDigest.asksForDetail("mount everest vs k2"))
-    #expect(ResearchDigest.asksForDetail("mount everest versus k2"))
-    #expect(!ResearchDigest.asksForDetail("golden gate bridge history"))
     #expect(ResearchDigest.instructions.contains("Be brief by default"))
     #expect(ResearchDigest.instructions.contains("asks for detail"))
   }
@@ -126,10 +102,5 @@ import Testing
       .init(href: "https://notfacebook.com/a", title: "Fine"),
     ]
     #expect(ResearchSearch.links(from: raw).map(\.title) == ["Fine"])
-  }
-
-  @Test func extractiveAnswerFallsBackToClippedParagraphs() {
-    let source = ResearchSource(id: 1, url: URL(string: "https://a.test")!, title: "A", siteName: "a.test", paragraphs: ["Short.", "Tiny."])
-    #expect(ResearchDigest.extractiveAnswer(query: "anything", sources: [source]) == "- Short. [1]")
   }
 }

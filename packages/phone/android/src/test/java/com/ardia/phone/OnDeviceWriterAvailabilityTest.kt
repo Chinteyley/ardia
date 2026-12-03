@@ -48,7 +48,6 @@ class OnDeviceWriterAvailabilityTest {
         for (availability in OnDeviceWriter.Availability.entries.filter { it != OnDeviceWriter.Availability.Available }) {
             assertFalse(availability.reason.isNullOrBlank())
             assertFalse(availability.telemetry.isNullOrBlank())
-            assertFalse(availability.excerptsNote.contains("can’t run"))
         }
     }
 }

@@ -1,6 +1,5 @@
 package com.ardia.research
 
-import java.text.BreakIterator
 import java.util.Locale
 
 data class ResearchSource(val id: Int, val url: String, val title: String, val siteName: String, val paragraphs: List<String>) {
@@ -9,9 +8,6 @@ data class ResearchSource(val id: Int, val url: String, val title: String, val s
 
 object ResearchDigest {
     const val MINIMUM_SOURCE_CHARACTERS = 300
-    const val BRIEF_LINE_LIMIT = 3
-    const val DETAILED_LINE_LIMIT = 8
-    private val detailWords = setOf("detail", "detailed", "details", "explain", "elaborate", "steps", "step-by-step", "list", "guide", "tutorial", "compare", "comparison", "vs", "versus", "overview", "everything", "thorough", "in-depth", "longer", "full")
 
     const val INSTRUCTIONS =
         "You answer a search query using only the numbered web pages you are given. " +
@@ -81,58 +77,5 @@ object ResearchDigest {
         val perSource = if (sources.isEmpty()) 0 else characterBudget / sources.size
         val pages = sources.joinToString("\n\n") { "[${it.id}] ${it.title} (${it.siteName})\n" + excerpt(it.paragraphs, query, perSource) }
         return "Query: $query\n\nPages:\n\n$pages\n\nAnswer the query: $query"
-    }
-
-    fun asksForDetail(query: String): Boolean {
-        val lowered = query.lowercase()
-        if ("how to" in lowered || "step by step" in lowered) return true
-        return lowered.split(Regex("[^\\p{L}\\p{N}-]+")).any { it in detailWords }
-    }
-
-    fun extractiveLineLimit(query: String): Int = if (asksForDetail(query)) DETAILED_LINE_LIMIT else BRIEF_LINE_LIMIT
-
-    fun extractiveAnswer(query: String, sources: List<ResearchSource>): String {
-        val limit = extractiveLineLimit(query)
-        val terms = terms(query)
-        data class Candidate(val source: Int, val rank: Int, val text: String, val score: Int)
-        val candidates = mutableListOf<Candidate>()
-        for (source in sources) {
-            sentences(source.paragraphs.take(40)).forEachIndexed { rank, sentence ->
-                if (sentence.length in 40..320) candidates += Candidate(source.id, rank, sentence, score(sentence, terms) - rank / 8)
-            }
-        }
-        val lines = mutableListOf<String>()
-        val seen = mutableSetOf<String>()
-        val ordered = candidates.sortedWith(compareByDescending<Candidate> { it.score }.thenBy { it.source }.thenBy { it.rank })
-        for (candidate in ordered) {
-            if (!seen.add(candidate.text.lowercase(Locale.ROOT).take(60))) continue
-            lines += "- ${candidate.text} [${candidate.source}]"
-            if (lines.size == limit) break
-        }
-        if (lines.isEmpty()) {
-            for (source in sources.take(limit)) {
-                val paragraph = source.paragraphs.firstOrNull { it.isNotBlank() } ?: continue
-                val clipped = if (paragraph.length > 280) paragraph.take(277).trim() + "…" else paragraph
-                lines += "- $clipped [${source.id}]"
-            }
-        }
-        return lines.joinToString("\n")
-    }
-
-    fun sentences(paragraphs: List<String>): List<String> {
-        val result = mutableListOf<String>()
-        val iterator = BreakIterator.getSentenceInstance(Locale.getDefault())
-        for (paragraph in paragraphs) {
-            iterator.setText(paragraph)
-            var start = iterator.first()
-            var end = iterator.next()
-            while (end != BreakIterator.DONE) {
-                val sentence = paragraph.substring(start, end).trim()
-                if (sentence.isNotEmpty()) result += sentence
-                start = end
-                end = iterator.next()
-            }
-        }
-        return result
     }
 }
