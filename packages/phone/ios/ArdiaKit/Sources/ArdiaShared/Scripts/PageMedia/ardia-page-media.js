@@ -94,21 +94,19 @@
   const askedPause = new WeakMap();
   let sessionPauseAt = -Infinity;
   let unaskedPause = null;
-  const claimsHiddenPauses = transport.claimsHiddenPauses === true && typeof WeakRef === "function";
-  const engine = claimsHiddenPauses ? { claims: new WeakMap(), era: 0, pausedHere: new WeakSet(), unasked: new WeakMap(), refs: new Set(), watching: false } : null;
-  const claimed = (element) => !!engine && engine.claims.get(element) === engine.era;
-  const unclaim = (element) => { if (engine) engine.claims.delete(element); };
-  const releaseClaims = () => { if (engine) engine.era += 1; };
+  const engine = transport.claimsHiddenPauses === true && typeof WeakRef === "function" ? { claims: new WeakMap(), era: 0, pausedHere: new WeakSet(), unasked: new WeakMap(), refs: new Set(), watching: false } : null;
+  const claimed = (element) => !!engine && engine.claims.get(element) === engine.era, unclaim = (element) => { if (engine) engine.claims.delete(element); }, releaseClaims = () => { if (engine) engine.era += 1; };
   const noteUnasked = (element, paused) => {
     const ref = engine && engine.unasked.get(element);
     if (ref && !paused) { engine.refs.delete(ref); engine.unasked.delete(element); }
     if (!engine || !paused || ref) return;
-    engine.refs.forEach((one) => { if (!one.deref()) engine.refs.delete(one); });
-    const made = new WeakRef(element); engine.unasked.set(element, made); engine.refs.add(made);
+    engine.refs.forEach((one) => { if (!one.deref()) engine.refs.delete(one); }); const made = new WeakRef(element); engine.unasked.set(element, made); engine.refs.add(made);
   };
   const removed = (node) => { unclaim(node); if (node && typeof node.querySelectorAll === "function") node.querySelectorAll("audio, video").forEach(unclaim); };
   const claim = (element) => { engine.claims.set(element, engine.era); if (!engine.watching && typeof MutationObserver === "function") try { new MutationObserver((records) => records.forEach((record) => record.removedNodes.forEach(removed))).observe(document, { childList: true, subtree: true }); engine.watching = true; } catch (_) {} };
   const engineHeld = (one) => !!engine && !isPlaying(one) && !isEnded(one) && !engine.pausedHere.has(one) && (engine.unasked.has(one) || (playingNow.has(one) && Date.now() - (askedPause.get(one) ?? -Infinity) > ASKED_PAUSE_MS));
+  const RETURN_SETTLE_FRAMES = 6, rangeFrom = (one, at) => { try { const ranges = one.seekable; for (let index = 0; index < ranges.length; index += 1) if (ranges.start(index) <= at && ranges.end(index) >= at) return ranges.start(index); } catch (_) {} return NaN; };
+  const repaint = (mark, frames) => { if (frames > 0 && typeof requestAnimationFrame === "function") return requestAnimationFrame(() => repaint(mark, frames - 1)); try { const one = mark && mark.ref.deref(); if (!one) return; const duration = Number(read(elementDuration, one, NaN)), ahead = mark.at + 0.001, to = ahead < duration && rangeFrom(one, ahead) === mark.from ? ahead : mark.at - 0.001; if (one.isConnected && !claimed(one) && isPaused(one) && !isEnded(one) && isFinite(duration) && read(elementTime, one, NaN) === mark.at && rangeFrom(one, to) === mark.from) elementTime.set.call(one, to); } catch (_) {} };
   if (engine) ["pointerdown", "keydown", "click"].forEach((name) => window.addEventListener(name, (event) => { if (event.isTrusted) releaseClaims(); }, true));
   let autoFloat = null;
   let nativeLead = -Infinity;
@@ -476,6 +474,7 @@
         const caught = !playing && keepsPlaying && !!element && !!unaskedPause && !askedSince && unaskedPause.element === element && Date.now() - unaskedPause.at < CAUGHT_PAUSE_MS && !isEnded(element);
         leaving = (playing || caught) && keepsPlaying ? { element, until: Date.now() + 4000, resumed: false, departure: generationOf(stamp) } : null;
         if (caught) resume(element, 0);
+        if (engine) engine.paint = null;
         lastSent = "";
         schedule();
         return playing || caught;
@@ -487,6 +486,7 @@
         departed = null;
         leaving = null;
         if (held && !reallyHidden()) unhold();
+        if (engine) { repaint(engine.paint, RETURN_SETTLE_FRAMES); engine.paint = undefined; }
         if (autoFloat && undo > 0 && autoFloat.generation === undo) {
           if (inPictureInPicture(autoFloat.element)) {
             const floating = autoFloat.element;
@@ -557,11 +557,11 @@
       case "pause":
         if (otherPlayback(element, stamp)) return false;
         leaving = null;
-        const alreadyPaused = !!engine && !!element && isPaused(element) && !isEnded(element);
+        const alreadyPaused = !!engine && !!element && isPaused(element) && !isEnded(element) && Date.now() - (askedPause.get(element) ?? -Infinity) > ASKED_PAUSE_MS;
         if (element) askedPause.set(element, Date.now());
         if (departed) departed.elements.delete(element);
         try { originalPause.call(element); } catch (_) {}
-        if (alreadyPaused) claim(element);
+        if (alreadyPaused) claim(element); else if (engine && engine.paint !== undefined && element) { const at = read(elementTime, element, NaN); engine.paint = { ref: new WeakRef(element), at, from: rangeFrom(element, at) }; }
         return true;
       case "skip": {
         if (otherPlayback(element, stamp)) return false;

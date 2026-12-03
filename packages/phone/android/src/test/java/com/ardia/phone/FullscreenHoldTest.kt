@@ -3,9 +3,15 @@ package com.ardia.phone
 import android.app.Activity
 import android.content.Context
 import android.view.View
+import android.webkit.WebChromeClient
+import com.ardia.browser.DevelopmentWebViewEngine
 import com.ardia.browser.FullscreenVideo
 import com.ardia.browser.PageMediaWebView
-import com.ardia.browser.heldFullscreenVideo
+import com.ardia.browser.PageSetup
+import com.ardia.browser.VisitKind
+import com.ardia.browser.WebViewPage
+import com.ardia.browser.WebViewPageChromeClient
+import com.ardia.browser.holdWindow
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,20 +51,42 @@ class FullscreenHoldTest {
         assertEquals(seen, view.visibilities.size)
     }
 
+    private fun pageWith(activity: Activity, web: PageMediaWebView): WebViewPage {
+        val page = WebViewPage(
+            id = "tab-1",
+            isPrivate = false,
+            engine = DevelopmentWebViewEngine(activity.applicationContext),
+            setup = PageSetup.fresh("https://example.com/", VisitKind.Typed),
+            popup = null,
+        )
+        WebViewPage::class.java.getDeclaredField("webView").apply { isAccessible = true }.set(page, web)
+        return page
+    }
+
+    private fun shownFullscreen(page: WebViewPage, view: View): FullscreenVideo {
+        WebViewPageChromeClient(page).onShowCustomView(view, WebChromeClient.CustomViewCallback { })
+        return page.mutableFullscreen.value!!
+    }
+
     @Test
-    fun aFullscreenViewShownWhileItsPageIsHeldIsHeldAtOnceWithNoFurtherUpdate() {
+    fun aFullscreenViewTheChromeClientShowsWhileItsPageIsHeldIsHeldAtOnceAndFollowsThePagesHold() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val web = PageMediaWebView(activity)
-        web.holdsWindowVisible = true
+        val page = pageWith(activity, PageMediaWebView(activity))
+        page.holdWindow(true)
         val view = Seen(activity)
         val host = FullscreenHost()
         activity.window.decorView.dispatchWindowVisibilityChanged(View.GONE)
-        host.show(activity, heldFullscreenVideo(web, view) {})
+        host.show(activity, shownFullscreen(page, view))
         assertEquals(View.VISIBLE, view.visibilities.last())
         activity.window.decorView.dispatchWindowVisibilityChanged(View.GONE)
         assertEquals(View.VISIBLE, view.visibilities.last())
+        page.holdWindow(false)
+        assertEquals(View.GONE, view.visibilities.last())
+        page.holdWindow(true)
+        assertEquals(View.VISIBLE, view.visibilities.last())
+        val unheldPage = pageWith(activity, PageMediaWebView(activity))
         val unheld = Seen(activity)
-        host.show(activity, heldFullscreenVideo(PageMediaWebView(activity), unheld) {})
+        host.show(activity, shownFullscreen(unheldPage, unheld))
         activity.window.decorView.dispatchWindowVisibilityChanged(View.GONE)
         assertEquals(View.GONE, unheld.visibilities.last())
     }
