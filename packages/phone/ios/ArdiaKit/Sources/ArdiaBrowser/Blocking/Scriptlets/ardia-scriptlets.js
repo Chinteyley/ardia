@@ -20,18 +20,38 @@
   }
   if (!chosen.size) return;
 
-  const repeatsAGroupThatVaries = (source, nestedClasses) => {
+  const braceQuantifier = /\{(\d+)(,(\d*))?\}/y;
+  const repeatsAGroupThatVaries = (source, unicode, nestedClasses) => {
     const outer = [];
     let varies = false;
+    const quantifierAt = (at) => {
+      const c = source[at];
+      if (c === "*" || c === "+") return { repeats: true, varies: true };
+      if (c === "?") return { repeats: false, varies: true };
+      if (c !== "{") return null;
+      braceQuantifier.lastIndex = at;
+      const brace = braceQuantifier.exec(source);
+      if (!brace) return null;
+      if (brace[2] === undefined) return { repeats: +brace[1] > 1, varies: false };
+      return { repeats: brace[3] === "" || +brace[3] > 1, varies: brace[3] === "" || +brace[3] !== +brace[1] };
+    };
+    const skipBraces = (at) => {
+      while (at < source.length && source[at] !== "}") at += source[at] === "\\" ? 2 : 1;
+      return at;
+    };
     for (let i = 0; i < source.length; i++) {
       const c = source[i];
       if (c === "\\") {
-        i++;
+        const escaped = source[++i];
+        if ((escaped >= "1" && escaped <= "9") || escaped === "k") varies = true;
+        if (unicode && "pPu".includes(escaped) && source[i + 1] === "{") i = skipBraces(i + 1);
       } else if (c === "[") {
         let depth = 1;
         while (depth > 0 && ++i < source.length) {
-          if (source[i] === "\\") i++;
-          else if (source[i] === "]") depth--;
+          if (source[i] === "\\") {
+            if (nestedClasses && source[i + 1] === "q") varies = true;
+            i = unicode && "pPuq".includes(source[i + 1]) && source[i + 2] === "{" ? skipBraces(i + 2) : i + 1;
+          } else if (source[i] === "]") depth--;
           else if (source[i] === "[" && nestedClasses) depth++;
         }
       } else if (c === "(") {
@@ -43,10 +63,10 @@
           else while (i + 1 < source.length && !":=!>".includes(source[i])) i++;
         }
       } else if (c === ")") {
-        const next = source[i + 1];
-        if (varies && (next === "*" || next === "+" || next === "{")) return true;
-        varies = outer.pop() || varies || next === "*" || next === "+" || next === "?" || next === "{";
-      } else if (c === "|" || c === "*" || c === "+" || c === "?" || c === "{") {
+        const quantifier = quantifierAt(i + 1);
+        if (varies && quantifier && quantifier.repeats) return true;
+        varies = outer.pop() || varies || (quantifier !== null && quantifier.varies);
+      } else if (c === "|" || (quantifierAt(i) || {}).varies) {
         varies = true;
       }
     }
@@ -55,12 +75,14 @@
   const toRegExp = (pattern) => {
     const literal = /^\/(.+)\/([dgimsuvy]*)$/.exec(pattern);
     if (!literal) return new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    if (repeatsAGroupThatVaries(literal[1], literal[2].includes("v"))) return null;
+    const [, source, flags] = literal;
     try {
-      return new RegExp(literal[1], literal[2].replace(/[gy]/g, ""));
+      new RegExp(source, flags);
     } catch (e) {
       return null;
     }
+    if (repeatsAGroupThatVaries(source, /[uv]/.test(flags), flags.includes("v"))) return null;
+    return new RegExp(source, flags.replace(/[gy]/g, ""));
   };
   const options = (list) => {
     const out = {};
