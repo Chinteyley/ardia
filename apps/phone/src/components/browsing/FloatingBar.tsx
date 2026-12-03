@@ -327,7 +327,7 @@ export function FloatingBar({ tab, preview = null, standsIn = false, privateLook
         {swipe ? landedLeaves(swipe, tab).map((leaf) => <LandedLeaf key={leaf.tab.id} tab={leaf.tab} side={leaf.side} ownerId={tab.id} cursor={swipe.cursor} />) : null}
         </Animated.View>
         {squeezed ? null : <DownloadIndicator testID="floatingBarDownloads" />}
-        <PressInPlace ref={menuButton} label={squeezed ? `Page Menu, ${spokenAddress(address)}` : "Page Menu"} busy={squeezed ? squeezedBusy : undefined} onPress={() => openPageMenuFrom(() => menuButton.current, onMore)} onPressIn={haptics.barPress} style={styles.menu}>
+        <PressInPlace ref={menuButton} label={squeezed ? `Page Menu, ${spokenAddress(address)}` : "Page Menu"} busy={squeezed ? squeezedBusy : undefined} onPress={() => openPageMenuFrom(() => menuButton.current, onMore)} onPressIn={haptics.barPress} round style={styles.menu}>
           <Animated.View style={[styles.menuGlyph, dotsFade]}>
             <PlateInk>{(plate) => <Symbol name="ellipsis" size={floatingBarLayout.menuSymbol} color={plate.chrome.foreground} />}</PlateInk>
           </Animated.View>
@@ -463,6 +463,7 @@ export function FloatingTabsButton({ tab, order, roles, dark, testID, glass, gly
           onPressIn={haptics.barPress}
           onLongPress={onLongPress ? pressHeld : undefined}
           dims="glyph"
+          round
           style={styles.circleHit}
         >
           <ChromeSurface testID={testID} shape="circle" cornerRadius={capsule(floatingBarLayout.control)} incognito={tab.isPrivate} dark={dark} barShadow={chromeLayout.barCastsShadow} shown={glass?.shown} shownMs={glass?.shownMs} style={styles.circle}>
@@ -533,7 +534,7 @@ export function FloatingPlusButton({ tab, dark, testID, glass, glyphs, fold = nu
   return (
     <View testID={`${testID}Slot`} collapsable={false} pointerEvents={hidden ? "none" : "box-none"} importantForAccessibility={hidden ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={hidden} style={[styles.circleHit, hidden ? styles.plusHidden : null]}>
     <GestureDetector gesture={plusTouch}>
-    <PressInPlace label={newTabLabel(tab.isPrivate)} onPress={pressFromButton} onPressIn={haptics.barPress} dims="glyph" style={styles.circleHit}>
+    <PressInPlace label={newTabLabel(tab.isPrivate)} onPress={pressFromButton} onPressIn={haptics.barPress} dims="glyph" round style={styles.circleHit}>
       <ChromeSurface testID={testID} shape="circle" cornerRadius={capsule(floatingBarLayout.control)} incognito={tab.isPrivate} dark={dark} barShadow={chromeLayout.barCastsShadow} shown={hidden ? false : glass?.shown} shownMs={glass?.shownMs} style={styles.circle}>
         <PullGlyphs>
           <Animated.View collapsable={false} style={foldGlyphs}>
