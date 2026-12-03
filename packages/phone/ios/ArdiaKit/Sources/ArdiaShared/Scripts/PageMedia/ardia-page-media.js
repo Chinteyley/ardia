@@ -104,14 +104,11 @@
     if (ref && !paused) { engine.refs.delete(ref); engine.unasked.delete(element); }
     if (!engine || !paused || ref) return;
     engine.refs.forEach((one) => { if (!one.deref()) engine.refs.delete(one); });
-    engine.unasked.set(element, new WeakRef(element));
-    engine.refs.add(engine.unasked.get(element));
+    const made = new WeakRef(element); engine.unasked.set(element, made); engine.refs.add(made);
   };
   const removed = (node) => { unclaim(node); if (node && typeof node.querySelectorAll === "function") node.querySelectorAll("audio, video").forEach(unclaim); };
-  const claim = (element) => {
-    engine.claims.set(element, engine.era);
-    if (!engine.watching && typeof MutationObserver === "function") try { new MutationObserver((records) => records.forEach((record) => record.removedNodes.forEach(removed))).observe(document, { childList: true, subtree: true }); engine.watching = true; } catch (_) {}
-  };
+  const claim = (element) => { engine.claims.set(element, engine.era); if (!engine.watching && typeof MutationObserver === "function") try { new MutationObserver((records) => records.forEach((record) => record.removedNodes.forEach(removed))).observe(document, { childList: true, subtree: true }); engine.watching = true; } catch (_) {} };
+  const engineHeld = (one) => !!engine && !isPlaying(one) && !isEnded(one) && !engine.pausedHere.has(one) && (engine.unasked.has(one) || (playingNow.has(one) && Date.now() - (askedPause.get(one) ?? -Infinity) > ASKED_PAUSE_MS));
   if (engine) ["pointerdown", "keydown", "click"].forEach((name) => window.addEventListener(name, (event) => { if (event.isTrusted) releaseClaims(); }, true));
   let autoFloat = null;
   let nativeLead = -Infinity;
@@ -560,9 +557,11 @@
       case "pause":
         if (otherPlayback(element, stamp)) return false;
         leaving = null;
+        const alreadyPaused = !!engine && !!element && isPaused(element) && !isEnded(element);
         if (element) askedPause.set(element, Date.now());
         if (departed) departed.elements.delete(element);
         try { originalPause.call(element); } catch (_) {}
+        if (alreadyPaused) claim(element);
         return true;
       case "skip": {
         if (otherPlayback(element, stamp)) return false;
@@ -595,6 +594,6 @@
     return false;
   };
   transport.listen(command);
-  if (typeof transport.soundPaused === "function") transport.soundPaused(() => { leaving = null; });
+  if (typeof transport.soundPaused === "function") transport.soundPaused(() => { leaving = null; if (engine) [...playingNow, ...[...engine.refs].map((ref) => ref.deref())].forEach((one) => { if (one && engineHeld(one)) claim(one); }); });
   send({ type: "hello", token, keepsPlaying });
 })();

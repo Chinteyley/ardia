@@ -1,6 +1,7 @@
 package com.ardia.phone
 
 import android.app.Activity
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.view.View
@@ -10,16 +11,25 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.ardia.browser.FullscreenVideo
+import com.ardia.browser.PageMediaWindow
 
 internal object FullscreenRotation {
     fun whileShowing(held: Int): Int? = if (held == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) ActivityInfo.SCREEN_ORIENTATION_FULL_USER else null
+}
+
+internal class HeldFrame(context: Context) : FrameLayout(context) {
+    private val window = PageMediaWindow { super.dispatchWindowVisibilityChanged(it) }
+
+    fun hold(on: Boolean) = window.hold(on)
+
+    override fun dispatchWindowVisibilityChanged(visibility: Int) = window.changed(visibility)
 }
 
 class FullscreenHost {
     private var shown: FullscreenVideo? = null
     private var shownPage: String? = null
     private var leftBehind: Pair<FullscreenVideo, String?>? = null
-    private var frame: FrameLayout? = null
+    private var frame: HeldFrame? = null
     private var activity: Activity? = null
     private var heldOrientation: Int? = null
 
@@ -37,7 +47,7 @@ class FullscreenHost {
         hide()
         activity ?: return
         val decor = activity.window.decorView as? ViewGroup ?: return
-        val holder = FrameLayout(activity).apply { setBackgroundColor(Color.BLACK) }
+        val holder = HeldFrame(activity).apply { setBackgroundColor(Color.BLACK) }
         holder.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onLayout?.invoke() }
         (video.view.parent as? ViewGroup)?.removeView(video.view)
         holder.addView(video.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -50,6 +60,7 @@ class FullscreenHost {
         shown = video
         shownPage = pageId
         frame = holder
+        video.watchHeld(holder::hold)
         this.activity = activity
         FullscreenRotation.whileShowing(activity.requestedOrientation)?.let { turning ->
             heldOrientation = activity.requestedOrientation
@@ -64,6 +75,7 @@ class FullscreenHost {
         val activity = activity
         val held = heldOrientation
         val page = shownPage
+        shown?.watchHeld(null)
         shown = null
         shownPage = null
         frame = null

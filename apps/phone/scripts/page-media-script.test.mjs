@@ -1171,3 +1171,71 @@ test("on iPhone unasked pauses are not collected: only main's single last-unaske
   const refs = engineHidesDetached(one, 4).map((element) => new WeakRef(element));
   assert.ok((await retained(refs)) <= 1);
 });
+
+function androidOnePlayer() {
+  const one = page({ android: true });
+  const token = one.sent.find((body) => body.type === "hello").token;
+  const video = new one.Media();
+  video.play();
+  one.flush();
+  let asked = 500;
+  const act = (name, seconds = 0, stamp = 0) => {
+    asked += 1;
+    one.deliver({ token, name, seconds, stamp, clock: one.now() + NATIVE_AHEAD, answer: asked });
+    one.flush();
+    return one.sent.filter((body) => body.type === "answer" && body.answer === asked).at(-1)?.value;
+  };
+  return { ...one, video, act };
+}
+
+for (const delivered of [true, false]) {
+  test(`on Android the controls' Pause of a video the engine already paused holds against the engine's resume on return (its pause event ${delivered ? "delivered" : "held"})`, () => {
+    const one = androidOnePlayer();
+    if (delivered) browserPauses(one, one.video);
+    else one.video.stopped = true;
+    one.wait(8_000);
+    one.act("pause");
+    one.wait(10_000);
+    browserResumes(one, one.video);
+    assert.equal(one.video.paused, true, "the engine's resume on return");
+    one.tap();
+    browserResumes(one, one.video);
+    assert.equal(one.video.paused, false, "the person's play after the return");
+  });
+}
+
+test("on Android the sound pause claims a video the engine already paused in its frame", () => {
+  const one = androidOnePlayer();
+  one.video.stopped = true;
+  one.deliverRaw(soundPauseMessage);
+  browserResumes(one, one.video);
+  assert.equal(one.video.paused, true);
+});
+
+test("on Android the controls' Pause of a playing video is a real pause and claims nothing, so the next play isn't swallowed", () => {
+  const one = androidOnePlayer();
+  one.act("pause");
+  assert.equal(one.video.paused, true);
+  browserResumes(one, one.video);
+  assert.equal(one.video.paused, false);
+  const sound = androidOnePlayer();
+  sound.video.pause();
+  sound.wait(5_000);
+  sound.deliverRaw(soundPauseMessage);
+  browserResumes(sound, sound.video);
+  assert.equal(sound.video.paused, false);  const audible = androidOnePlayer();
+  audible.deliverRaw(soundPauseMessage);
+  audible.video.pause();
+  audible.wait(5_000);
+  browserResumes(audible, audible.video);
+  assert.equal(audible.video.paused, false, "the sound pause's own pause of a playing video claims nothing");
+});
+
+test("on iPhone the controls' Pause of an already paused video claims nothing, as on main", () => {
+  const one = departing();
+  one.music.stopped = true;
+  one.command("pause");
+  browserResumes(one, one.music);
+  assert.equal(one.music.paused, false);
+});
+

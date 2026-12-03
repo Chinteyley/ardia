@@ -314,7 +314,7 @@ class DevelopmentWebViewEngine(
 
     private fun holdPlayingVideo(now: Long) {
         val held = mediaKeeper.visibleHold(now, mediaSettings.current.keepsPlaying)
-        for (page in roster.allPages) (page.webViewOrNull as? PageMediaWebView)?.holdsWindowVisible = page.id == held
+        for (page in roster.allPages) page.holdWindow(page.id == held)
         webViewLifecycle.keepsRunningChanged()
     }
 

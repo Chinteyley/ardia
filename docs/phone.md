@@ -5022,6 +5022,13 @@ titles and phrases that post links instead.
       through Home (61 s of media in 61 s), YouTube with its sound on too (31 s in 31 s), and for 10 minutes with
       three apps in front and the screen locked (593 s in 600 s); nothing drew (`gfxinfo` frames unchanged) and it
       cost 2.7% of one core over 2 minutes against 0.8% for audio alone.
+      In full screen WebView draws the page through the custom view `onShowCustomView` hands the app, which
+      `FullscreenHost` puts in a frame of its own; that frame passes VISIBLE down to it for as long as the page is held
+      (`HeldFrame`, the same `PageMediaWindow` and the same lifetime), so a full-screen video keeps playing through Home
+      too and is still in full screen on return (60 s of media in 60 s on WebView 157, nothing drawn, 2.1% of one
+      core). Without it, Chromium paused a full-screen video on Home, re-paused every play, and played it again on
+      return. A Pause from the controls of a video the engine already paused claims it on Android, so that resume on
+      return is absorbed and the Pause sticks.
     - **Keep playing off.** Every known frame is sent `depart`, as on iPhone (`PageMediaAway`): the page pauses its
       media and answers with how many it paused (Android's transport posts an `answer`, since a WebMessage reply
       carries no return value), `media_paused_on_leaving` counts one per page and `media_departure_answers_late` a
