@@ -34,6 +34,14 @@ fn plural(n: usize, word: &str) -> String {
     }
 }
 
+pub fn copied_link_message(url: &str) -> &'static str {
+    if clean_url(url) != url {
+        "Copied a clean link without trackers"
+    } else {
+        "Copied Current URL"
+    }
+}
+
 pub fn link_text(tabs: &[&Tab], markdown: bool) -> Option<String> {
     let lines: Vec<String> = tabs
         .iter()

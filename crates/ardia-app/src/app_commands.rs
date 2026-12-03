@@ -523,9 +523,12 @@ impl AppCoordinator {
         let state = self.store().snapshot();
         let window = focused_window(&state)?;
         let kind = state.window(window.as_str())?.kind;
-        (matches!(kind, WindowKind::Main | WindowKind::Incognito)
-            && self.gpui_window(&window).is_some())
-        .then_some(window)
+        let in_view = match kind {
+            WindowKind::Main | WindowKind::Incognito => true,
+            WindowKind::LittleArdia => command == Command::CopyUrl,
+            _ => false,
+        };
+        (in_view && self.gpui_window(&window).is_some()).then_some(window)
     }
 
     pub fn show_devtools_for(&self, tab: &TabId, panel: DevToolsPanel) -> Result<(), String> {

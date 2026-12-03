@@ -132,7 +132,7 @@ pub struct BrowserWindowView {
     page_focus_attach_asked: bool,
     webkit_focus_restore: Option<Option<ardia_telemetry::consent::Consent>>,
     title: String,
-    toast_timers: HashMap<u64, Task<()>>,
+    toast_timers: crate::popovers::toast::ToastTimers,
     toast_focus: [FocusHandle; 2],
     removed: bool,
     sidebar_field: bool,
@@ -378,7 +378,7 @@ impl BrowserWindowView {
             page_focus_attach_asked: false,
             webkit_focus_restore: None,
             title: String::new(),
-            toast_timers: HashMap::new(),
+            toast_timers: Default::default(),
             toast_focus,
             removed: false,
             sidebar_field: false,
@@ -997,48 +997,13 @@ impl BrowserWindowView {
         toasts: &std::collections::VecDeque<ardia_state::windows::Toast>,
         cx: &mut Context<Self>,
     ) {
-        let shown = toasts.back().map(|toast| toast.id);
-        let replaced: Vec<u64> = toasts
-            .iter()
-            .map(|toast| toast.id)
-            .filter(|id| Some(*id) != shown)
-            .collect();
-        if !replaced.is_empty() {
-            let host = std::sync::Arc::clone(&self.host);
-            let window = self.window_id.clone();
-            cx.defer(move |_| {
-                for id in replaced {
-                    host.dispatch(Action::DismissToast {
-                        window: window.clone(),
-                        id,
-                    });
-                }
-            });
-        }
-        self.toast_timers.retain(|id, _| Some(*id) == shown);
-        let now = ardia_state::store::now_ms();
-        self.ui.toast_hold.forget(|id| Some(id) == shown);
-        let hold = self.ui.toast_hold;
-        if let Some(toast) = toasts.back() {
-            let Some(expires) = hold.deadline(toast) else {
-                self.toast_timers.remove(&toast.id);
-                return;
-            };
-            if self.toast_timers.contains_key(&toast.id) {
-                return;
-            }
-            let wait = Duration::from_millis(expires.saturating_sub(now).max(0) as u64)
-                + crate::primitives::sheets::TOAST_FADE_OUT.0;
-            let id = toast.id;
-            let window = self.window_id.clone();
-            let task = cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(wait).await;
-                let _ = this.update(cx, |view, _| {
-                    view.host.dispatch(Action::DismissToast { window, id });
-                });
-            });
-            self.toast_timers.insert(toast.id, task);
-        }
+        self.toast_timers.schedule(
+            &self.host,
+            &self.window_id,
+            toasts,
+            &mut self.ui.toast_hold,
+            cx,
+        );
     }
 
     pub(crate) fn handle(&mut self, msg: Msg, window: &mut Window, cx: &mut Context<Self>) {
@@ -1119,7 +1084,7 @@ impl BrowserWindowView {
                 hold.press(id, by, held, ardia_state::store::now_ms());
                 if hold != self.ui.toast_hold {
                     self.ui.toast_hold = hold;
-                    self.toast_timers.remove(&id);
+                    self.toast_timers.forget(id);
                     let toasts = self
                         .state
                         .window(self.window_id.as_str())

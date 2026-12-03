@@ -236,6 +236,68 @@ impl ToastHold {
     }
 }
 
+#[derive(Default)]
+pub struct ToastTimers(std::collections::HashMap<u64, gpui::Task<()>>);
+
+impl ToastTimers {
+    pub fn forget(&mut self, id: u64) {
+        self.0.remove(&id);
+    }
+
+    pub fn schedule<V: 'static>(
+        &mut self,
+        host: &std::sync::Arc<dyn crate::host::UiHost>,
+        window: &ardia_state::WindowId,
+        toasts: &std::collections::VecDeque<Toast>,
+        hold: &mut ToastHold,
+        cx: &mut gpui::Context<V>,
+    ) {
+        let shown = toasts.back().map(|toast| toast.id);
+        let replaced: Vec<u64> = toasts
+            .iter()
+            .map(|toast| toast.id)
+            .filter(|id| Some(*id) != shown)
+            .collect();
+        if !replaced.is_empty() {
+            let host = std::sync::Arc::clone(host);
+            let window = window.clone();
+            cx.defer(move |_| {
+                for id in replaced {
+                    host.dispatch(ardia_state::Action::DismissToast {
+                        window: window.clone(),
+                        id,
+                    });
+                }
+            });
+        }
+        self.0.retain(|id, _| Some(*id) == shown);
+        hold.forget(|id| Some(id) == shown);
+        let Some(toast) = toasts.back() else {
+            return;
+        };
+        let Some(expires) = hold.deadline(toast) else {
+            self.0.remove(&toast.id);
+            return;
+        };
+        if self.0.contains_key(&toast.id) {
+            return;
+        }
+        let now = ardia_state::store::now_ms();
+        let wait =
+            Duration::from_millis(expires.saturating_sub(now).max(0) as u64) + TOAST_FADE_OUT.0;
+        let id = toast.id;
+        let host = std::sync::Arc::clone(host);
+        let window = window.clone();
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            let _ = this.update(cx, |_, _| {
+                host.dispatch(ardia_state::Action::DismissToast { window, id });
+            });
+        });
+        self.0.insert(id, task);
+    }
+}
+
 pub fn holds_on_hover(toast: &Toast) -> bool {
     toast
         .action

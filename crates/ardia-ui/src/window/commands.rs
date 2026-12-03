@@ -248,11 +248,7 @@ impl BrowserWindowView {
             if clean_url(&tab.url) != tab.url {
                 ardia_telemetry::counts::count("url_copies_cleaned");
             }
-            let message = if clean_url(&tab.url) != tab.url {
-                "Copied a clean link without trackers"
-            } else {
-                "Copied Current URL"
-            };
+            let message = crate::popovers::menu_items::copied_link_message(&tab.url);
             if !self
                 .host
                 .toast_copied_url(tab.id.clone(), message.to_owned())
