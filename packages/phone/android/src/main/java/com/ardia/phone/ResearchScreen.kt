@@ -65,7 +65,6 @@ import com.ardia.design.semibold
 import com.ardia.design.weight
 import com.ardia.research.ResearchAnswer
 import com.ardia.research.ResearchSearch
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -238,8 +237,9 @@ private fun NeedsChatGPT(session: ResearchSession, phase: ResearchSession.Phase.
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
-        phase.note?.takeIf { it != account.problem }?.let { Text(it, style = ArdiaType.body, color = SystemPalette.secondaryLabel.current) }
-        if (session.geminiNanoMissing in setOf(OnDeviceWriter.Availability.Downloading.telemetry, OnDeviceWriter.Availability.DownloadFailed.telemetry)) GeminiNanoDownload(session, account.isSigningIn)
+        phase.note?.let { note -> account.problem?.let { note.replace(it, "").trim() } ?: note }?.takeIf { it.isNotEmpty() }?.let {
+            Text(it, style = ArdiaType.body, color = SystemPalette.secondaryLabel.current)
+        }
         Text("Continue with ChatGPT to use Browse for Me on this phone. It takes ChatGPT Plus or Pro.", style = ArdiaType.body, color = SystemPalette.label.current)
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
             ContinueWithChatGPT(account.isSigningIn) {
@@ -253,22 +253,6 @@ private fun NeedsChatGPT(session: ResearchSession, phase: ResearchSession.Phase.
             )
         }
     }
-}
-
-@Composable
-private fun GeminiNanoDownload(session: ResearchSession, signingIn: Boolean) {
-    val download by OnDeviceWriter.download.collectAsState()
-    val state = download
-    val writes = state is OnDeviceWriter.Download.Ready && !signingIn
-    LaunchedEffect(writes) {
-        if (writes) session.rewrite(afterGeminiNanoDownload = true)
-    }
-    if (state !is OnDeviceWriter.Download.Running) return
-    Text(
-        state.fraction?.let { "Gemini Nano is downloading to this phone (${(it * 100).roundToInt()}%). Your answer is written here when it’s done." } ?: "Gemini Nano is downloading to this phone. Your answer is written here when it’s done.",
-        style = ArdiaType.body,
-        color = SystemPalette.secondaryLabel.current,
-    )
 }
 
 @Composable

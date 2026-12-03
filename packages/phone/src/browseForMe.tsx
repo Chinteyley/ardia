@@ -39,7 +39,7 @@ export type BrowseForMeEvent =
   | { name: "searchWeb"; query: string }
   | { name: "openLink"; url: string }
   | { name: "closed" }
-  | { name: "settled"; outcome: BrowseForMeOutcome; chatGPTFellBack: boolean; geminiNanoMissing?: string | null; rewroteAfterGeminiNanoDownload?: boolean; refusedPrivateAddress?: boolean }
+  | { name: "settled"; outcome: BrowseForMeOutcome; chatGPTFellBack: boolean; geminiNanoMissing?: string | null; refusedPrivateAddress?: boolean }
   | { name: "talkToMe"; count: string }
   | { name: "talkToMeState"; state: TalkToMeState }
   | { name: "account"; connected: boolean; account?: ChatGPTAccountState };

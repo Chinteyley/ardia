@@ -54,8 +54,6 @@ internal class ResearchSession(context: Context, val query: String, private val 
         private set
     var geminiNanoMissing: String? by mutableStateOf<String?>(null)
         private set
-    var rewroteAfterGeminiNanoDownload = false
-        private set
     var isWritingWithChatGPT = false
         private set
     var refusedPrivateAddress = false
@@ -79,7 +77,6 @@ internal class ResearchSession(context: Context, val query: String, private val 
         task?.cancel()
         task = null
         settledOnce = false
-        rewroteAfterGeminiNanoDownload = false
         phase = Phase.Searching
         links = emptyList()
         sources = emptyList()
@@ -88,10 +85,9 @@ internal class ResearchSession(context: Context, val query: String, private val 
         start()
     }
 
-    fun rewrite(afterGeminiNanoDownload: Boolean = false) {
+    fun rewrite() {
         if (sources.isEmpty() || !isFinished && !isWritingWithChatGPT) return retry()
         task?.cancel()
-        rewroteAfterGeminiNanoDownload = afterGeminiNanoDownload
         refusedPrivateAddress = false
         answer = ""
         writer = null
@@ -236,11 +232,11 @@ internal class ResearchSession(context: Context, val query: String, private val 
     }
 
     private fun unanswered(problem: String?, missing: OnDeviceWriter.Availability) {
-        val reason = missing.reason?.let { "$it." }
+        val reason = if (missing == OnDeviceWriter.Availability.Downloading) "Gemini Nano is still downloading to this phone. Browse again when it’s ready." else missing.reason?.let { "$it." }
         phase = when {
             chatGPT.isConnected -> Phase.Failed(problem ?: listOfNotNull(reason, "Try again.").joinToString(" "))
             missing.isMomentary -> Phase.Failed(listOfNotNull(problem, reason, "Try again.").joinToString(" "))
-            else -> Phase.NeedsChatGPT(listOfNotNull(problem, reason.takeIf { missing.explainsItself }).joinToString(" ").ifEmpty { null })
+            else -> Phase.NeedsChatGPT(listOfNotNull(problem, reason.takeIf { missing != OnDeviceWriter.Availability.NotOffered }).joinToString(" ").ifEmpty { null })
         }
     }
 

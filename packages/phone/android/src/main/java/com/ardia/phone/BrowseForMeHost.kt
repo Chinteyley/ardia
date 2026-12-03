@@ -115,7 +115,7 @@ internal class BrowseForMeHost private constructor(context: Context) {
 
     private fun report(settled: ResearchSession) {
         if (settled !== session) return
-        send(mapOf("name" to "settled", "outcome" to outcome(settled), "chatGPTFellBack" to settled.chatGPTFellBack, "geminiNanoMissing" to settled.geminiNanoMissing, "rewroteAfterGeminiNanoDownload" to settled.rewroteAfterGeminiNanoDownload, "refusedPrivateAddress" to settled.refusedPrivateAddress))
+        send(mapOf("name" to "settled", "outcome" to outcome(settled), "chatGPTFellBack" to settled.chatGPTFellBack, "geminiNanoMissing" to settled.geminiNanoMissing, "refusedPrivateAddress" to settled.refusedPrivateAddress))
     }
 
     private fun outcome(settled: ResearchSession): String {

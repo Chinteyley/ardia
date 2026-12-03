@@ -316,9 +316,10 @@ struct ResearchView: View {
   }
 
   private func needsChatGPT(note: String?) -> some View {
-    VStack(alignment: .leading, spacing: Spacing.medium) {
-      if let note, note != host.chatGPT.problem {
-        Text(note)
+    let shownNote = host.chatGPT.problem.map { note?.replacingOccurrences(of: $0, with: "").trimmingCharacters(in: .whitespaces) } ?? note
+    return VStack(alignment: .leading, spacing: Spacing.medium) {
+      if let shownNote, !shownNote.isEmpty {
+        Text(shownNote)
           .font(.body)
           .foregroundStyle(.secondary)
       }
