@@ -317,7 +317,7 @@ struct ResearchView: View {
 
   private func needsChatGPT(note: String?) -> some View {
     VStack(alignment: .leading, spacing: Spacing.medium) {
-      if let note {
+      if let note, note != host.chatGPT.problem {
         Text(note)
           .font(.body)
           .foregroundStyle(.secondary)

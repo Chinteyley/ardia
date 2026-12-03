@@ -44,6 +44,7 @@ final class ResearchSession: Identifiable {
   var onSettled: ((ResearchSession) -> Void)?
 
   @ObservationIgnored private var task: Task<Void, Never>?
+  @ObservationIgnored private var isCancelled = false
   @ObservationIgnored private let loader: ResearchPageLoader
 
   init(query: String, chatGPT: ChatGPTAccount? = nil, blocker: ContentBlocker? = nil) {
@@ -60,7 +61,7 @@ final class ResearchSession: Identifiable {
   }
 
   func start() {
-    guard task == nil else { return }
+    guard task == nil, !isCancelled else { return }
     task = Task { await run() }
   }
 
@@ -76,6 +77,7 @@ final class ResearchSession: Identifiable {
   }
 
   func rewrite() {
+    guard !isCancelled else { return }
     guard !sources.isEmpty, isFinished else { return retry() }
     task?.cancel()
     refusedPrivateAddress = false
@@ -93,6 +95,7 @@ final class ResearchSession: Identifiable {
   }
 
   func cancel() {
+    isCancelled = true
     task?.cancel()
     task = nil
     loader.finish()
@@ -215,8 +218,11 @@ final class ResearchSession: Identifiable {
     for share in [budget, budget / 2] {
       do {
         try await stream(model: model, characterBudget: share)
-        writer = .onDevice
-        return
+        guard answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+          writer = .onDevice
+          return
+        }
+        answer = ""
       } catch is CancellationError {
         throw CancellationError()
       } catch {

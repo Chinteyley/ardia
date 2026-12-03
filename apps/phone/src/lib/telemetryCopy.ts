@@ -118,7 +118,7 @@ export const PHONE_WHATS_SENT: { title: string; items: SentItem[] }[] = [
         fields: ["passkey_entitled"],
       },
       {
-        text: "In the same daily counts: how often you opened Browse for Me, how many of its answers ChatGPT wrote, or the phone’s own model wrote (Apple Intelligence on iPhone, Gemini Nano on Android), how many asked you to continue with ChatGPT because the phone has no model of its own, how many it couldn’t write, how often ChatGPT couldn’t answer so the phone did, and how many searches skipped a page that pointed at your own network or device. Counts only, never what you searched for, which page or what the answer said",
+        text: "In the same daily counts: how often you opened Browse for Me, how many of its answers ChatGPT wrote, or the phone’s own model wrote (Apple Intelligence on iPhone, Gemini Nano on Android), how many asked you to continue with ChatGPT because the phone couldn’t use a model of its own and ChatGPT wasn’t connected, how many it couldn’t write, how often ChatGPT couldn’t answer, and how many searches skipped a page that pointed at your own network or device. Counts only, never what you searched for, which page or what the answer said",
         fields: ["browse_for_me_opened", "browse_answers_chatgpt", "browse_answers_on_device", "browse_answers_need_chatgpt", "browse_answers_failed", "browse_chatgpt_fallbacks", "browse_pages_refused"],
       },
       {
@@ -134,7 +134,7 @@ export const PHONE_WHATS_SENT: { title: string; items: SentItem[] }[] = [
         fields: ["page_summaries_pinched", "page_summaries_from_menu", "page_summaries_on_device", "page_summaries_excerpts", "page_summaries_failed", "page_summaries_shared"],
       },
       {
-        text: "In the same daily counts, on Android: when a search answer or a page summary couldn’t use Gemini Nano, why: it was still downloading, its download stopped, Google doesn’t offer it to apps on this phone, it needed a Google AICore or system update, it didn’t start, or it started but couldn’t write; and how often a search answer was written with Gemini Nano once its download finished. Counts only, never what you searched for or which page",
+        text: "In the same daily counts, on Android: when a search answer or a page summary couldn’t use Gemini Nano, why: it was still downloading, its download stopped, Google doesn’t offer it to apps on this phone, it needed a Google AICore or system update, it didn’t start, or it started but couldn’t write; and how often a search was written again once Gemini Nano’s download finished. Counts only, never what you searched for or which page",
         fields: ["gemini_nano_downloading", "gemini_nano_not_offered", "gemini_nano_needs_update", "gemini_nano_errors", "gemini_nano_download_failed", "gemini_nano_write_failed", "gemini_nano_download_rewrites"],
       },
       {

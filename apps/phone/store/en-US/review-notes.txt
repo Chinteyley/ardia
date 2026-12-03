@@ -2,7 +2,7 @@ Ardia is a web browser. There is no account and no sign-in, so no demo account i
 
 TRYING IT WITHOUT A MAC
 - Browsing: tap the bar at the bottom, type an address or a search, and go. Swipe up from the bar, or tap the tab button at its left, to see open tabs as a deck of cards. Swipe a card up to close it. Tap + for a new tab.
-- Browse for Me: type a question of three letters or more (for example "what to see in sintra in one day") and tap the Browse for Me row under it. Ardia reads the top results and writes one answer with numbered sources. Apple Intelligence writes it on the iPhone. On an iPhone without Apple Intelligence, the answer is the most relevant sentences from those pages, each cited, and the page says why.
+- Browse for Me: type a question of three letters or more (for example "what to see in sintra in one day") and tap the Browse for Me row under it. Ardia reads the top results and writes one answer with numbered sources. Apple Intelligence writes it on the iPhone. On an iPhone without Apple Intelligence, the page asks to continue with ChatGPT instead of answering (see CHATGPT IS OPTIONAL below).
 - Pinch to Summarize: it is off by default. Turn it on in Settings › Experimental › Pinch to Summarize. Then open a page (a Wikipedia article works well) and pinch in, or choose Summarize Page from the page menu (the … button in the bar). Apple Intelligence writes the summary on the iPhone.
 - Also there: the page menu (Find on Page, Reader, Block Ads and Trackers, Page Zoom, Desktop Site, Translate), Incognito (the eyes button), voice search (the microphone), History and Bookmarks, the share extension (Open in Ardia), Home Screen widgets and Control Center controls.
 

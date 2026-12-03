@@ -107,7 +107,7 @@ struct BrowseForMePage: View {
     .confirmationDialog("Disconnect ChatGPT?", isPresented: $confirmsDisconnect, titleVisibility: .visible) {
       Button("Disconnect", role: .destructive) { Task { await account.disconnect() } }
     } message: {
-      Text("Browse for Me goes back to answering on this iPhone.")
+      Text("Browse for Me goes back to answering with Apple Intelligence on this iPhone, where it’s available.")
     }
   }
 }

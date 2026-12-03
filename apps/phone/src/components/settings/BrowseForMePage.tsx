@@ -61,7 +61,7 @@ export function BrowseForMePage() {
       {talkToMeOffered() ? <TalkToMeSettings /> : null}
       {confirmsDisconnect ? (
         <ConfirmDialog
-          confirmation={{ title: "Disconnect ChatGPT?", message: "Browse for Me goes back to answering on this phone.", action: "Disconnect", run: () => void disconnectChatGPT() }}
+          confirmation={{ title: "Disconnect ChatGPT?", message: "Browse for Me goes back to answering with Gemini Nano on this phone, where it’s available.", action: "Disconnect", run: () => void disconnectChatGPT() }}
           onClose={() => setConfirmsDisconnect(false)}
         />
       ) : null}

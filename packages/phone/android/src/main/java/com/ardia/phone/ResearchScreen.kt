@@ -238,8 +238,8 @@ private fun NeedsChatGPT(session: ResearchSession, phase: ResearchSession.Phase.
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
-        phase.note?.let { Text(it, style = ArdiaType.body, color = SystemPalette.secondaryLabel.current) }
-        if (session.geminiNanoMissing == OnDeviceWriter.Availability.Downloading.telemetry) GeminiNanoDownload(session)
+        phase.note?.takeIf { it != account.problem }?.let { Text(it, style = ArdiaType.body, color = SystemPalette.secondaryLabel.current) }
+        if (session.geminiNanoMissing in setOf(OnDeviceWriter.Availability.Downloading.telemetry, OnDeviceWriter.Availability.DownloadFailed.telemetry)) GeminiNanoDownload(session, account.isSigningIn)
         Text("Continue with ChatGPT to use Browse for Me on this phone. It takes ChatGPT Plus or Pro.", style = ArdiaType.body, color = SystemPalette.label.current)
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
             ContinueWithChatGPT(account.isSigningIn) {
@@ -256,11 +256,12 @@ private fun NeedsChatGPT(session: ResearchSession, phase: ResearchSession.Phase.
 }
 
 @Composable
-private fun GeminiNanoDownload(session: ResearchSession) {
+private fun GeminiNanoDownload(session: ResearchSession, signingIn: Boolean) {
     val download by OnDeviceWriter.download.collectAsState()
     val state = download
-    LaunchedEffect(state is OnDeviceWriter.Download.Ready) {
-        if (state is OnDeviceWriter.Download.Ready) session.rewrite(afterGeminiNanoDownload = true)
+    val writes = state is OnDeviceWriter.Download.Ready && !signingIn
+    LaunchedEffect(writes) {
+        if (writes) session.rewrite(afterGeminiNanoDownload = true)
     }
     if (state !is OnDeviceWriter.Download.Running) return
     Text(

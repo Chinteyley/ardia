@@ -7,7 +7,7 @@ PINCH TO SUMMARIZE
 Pinch in on a page. It folds into a card and your iPhone writes a summary under it, a line at a time. Apple Intelligence writes it on the phone. Turn it on in Settings › Experimental.
 
 BROWSE FOR ME
-Type a question and tap Browse for Me. Ardia reads the top pages for you and writes one answer, with a numbered source after each claim so you can check it. Apple Intelligence writes the answer on your iPhone. On an iPhone without it, you get the most relevant sentences from those pages, each one cited. Talk to Me reads the answer aloud in a voice that also runs on the phone, after a one-time download.
+Type a question and tap Browse for Me. Ardia reads the top pages for you and writes one answer, with a numbered source after each claim so you can check it. Apple Intelligence writes the answer on your iPhone. On an iPhone without it, connect your ChatGPT Plus or Pro plan to use Browse for Me. Talk to Me reads the answer aloud in a voice that also runs on the phone, after a one-time download.
 
 FROM YOUR MAC
 Connect to Ardia on your Mac by scanning a code, and its open tabs show up in Spaces under the Mac's name. Send a page to the Mac from the page menu, or save it to the Mac's bookmarks with Pin to Mac. Sync runs through an iCloud Drive folder you pick, locked with a key that only your devices hold.
