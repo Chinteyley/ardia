@@ -243,7 +243,7 @@ fn a_selected_colourful_tile_asks_for_its_blurred_backdrop(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn the_pinned_grid_drops_the_backdrops_the_host_retired(cx: &mut TestAppContext) {
+fn a_retired_backdrop_leaves_the_atlas_on_the_next_frame(cx: &mut TestAppContext) {
     let browser = Browser::open(cx);
     let tile = browser.new_tab(cx, "https://www.google.com/");
     browser.act(
@@ -253,13 +253,42 @@ fn the_pinned_grid_drops_the_backdrops_the_host_retired(cx: &mut TestAppContext)
             pin: Some(ardia_state::model::TabPin::TILE),
         },
     );
-    browser
-        .host
-        .retire_backdrop(std::sync::Arc::new(gpui::RenderImage::new([
-            image::Frame::new(image::RgbaImage::new(2, 2)),
-        ])));
+    browser.host.set_icon_theme(
+        tile.clone(),
+        ardia_theme::IconTheme::Blur {
+            mean: ardia_theme::RgbaColor::new(0.4, 0.5, 0.6, 1.0),
+            spread: 0.2,
+        },
+    );
+    let raster = |rgba: [u8; 4]| {
+        std::sync::Arc::new(gpui::RenderImage::new([image::Frame::new(
+            image::RgbaImage::from_pixel(4, 4, image::Rgba(rgba)),
+        )]))
+    };
+    let shown = raster([255, 0, 0, 255]);
+    browser.host.set_pinned_backdrop(Some(shown.clone()));
     browser.act(cx, ardia_state::Action::ActivateTab { tab: tile });
+    let handle = browser.handle;
+    let in_atlas = |cx: &mut TestAppContext, image: &std::sync::Arc<gpui::RenderImage>| {
+        handle
+            .update(cx, |_, window, _| window.has_image_atlas_entry(image))
+            .unwrap()
+    };
+    assert!(in_atlas(cx, &shown), "the selected tile painted its ring");
+    let next = raster([0, 0, 255, 255]);
+    browser.host.set_pinned_backdrop(Some(next.clone()));
+    browser.host.retire_backdrop(shown.clone());
+    handle.update(cx, |_, window, _| window.refresh()).unwrap();
+    cx.run_until_parked();
     assert_eq!(browser.host.retired_backdrops_left(), 0);
+    assert!(
+        in_atlas(cx, &shown),
+        "the retired ring stays until the frame it was last painted in is over"
+    );
+    cx.simulate_display_frame(handle.into());
+    cx.run_until_parked();
+    assert!(!in_atlas(cx, &shown), "the retired ring left the atlas");
+    assert!(in_atlas(cx, &next), "the tile drew its new ring");
 }
 
 #[gpui::test]

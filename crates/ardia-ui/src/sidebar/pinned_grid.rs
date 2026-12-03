@@ -667,10 +667,18 @@ fn tile(
 fn retired_backdrop_sweep(c: &Chrome) -> impl IntoElement {
     let host = Arc::clone(c.host);
     gpui::canvas(
-        move |_, window, cx| {
-            for image in host.take_retired_backdrops() {
-                cx.drop_image(image, Some(window));
+        move |_, window, _| {
+            let retired = host.take_retired_backdrops();
+            if retired.is_empty() {
+                return;
             }
+            window.on_next_frame(move |window, cx| {
+                for image in retired {
+                    cx.drop_image(image, Some(window));
+                }
+                window.refresh();
+                cx.refresh_windows();
+            });
         },
         |_, _, _, _| {},
     )
