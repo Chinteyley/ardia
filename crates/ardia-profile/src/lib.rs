@@ -829,7 +829,7 @@ pub(crate) mod tests {
     #[test]
     fn a_slow_span_whose_stall_callback_crosses_a_period_change_stays_out_of_the_new_period() {
         fn rotate_period() -> &'static str {
-            record::begin_hang_period();
+            record::begin_period(|| ());
             "rotate"
         }
 

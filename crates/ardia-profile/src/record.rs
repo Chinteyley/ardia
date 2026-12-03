@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use std::sync::OnceLock;
 use std::sync::atomic::{
     AtomicU8, AtomicU32, AtomicU64,
-    Ordering::{Acquire, Relaxed, Release},
+    Ordering::{Acquire, Relaxed, Release, SeqCst},
 };
 use std::time::{Duration, Instant};
 
@@ -78,6 +78,9 @@ pub(crate) static LONGEST_STALL_US: AtomicU64 = AtomicU64::new(0);
 static PERIOD_LONGEST_STALL_US: AtomicU64 = AtomicU64::new(0);
 static PERIOD_STARTED_NS: AtomicU64 = AtomicU64::new(0);
 static PERIOD: AtomicU64 = AtomicU64::new(0);
+const PERIOD_CLOSED: u32 = 1 << 31;
+static PERIOD_WRITERS: AtomicU32 = AtomicU32::new(0);
+static PERIOD_ROTATION: Mutex<()> = Mutex::new(());
 pub(crate) static BUSY_SINCE_NS: AtomicU64 = AtomicU64::new(0);
 static BUSY_PERIOD: AtomicU64 = AtomicU64::new(0);
 static CURRENT_SPAN: AtomicU8 = AtomicU8::new(NO_SPAN);
@@ -264,13 +267,7 @@ impl SpanGuard {
                 );
             }
         }
-        finish(
-            self.span,
-            start,
-            end,
-            began_in_period(ns_at(start), self.period),
-            true,
-        );
+        finish(self.span, start, end, Some(self.period), true);
     }
 
     #[cfg(test)]
@@ -301,6 +298,29 @@ fn began_this_period(start_ns: u64) -> bool {
     start_ns >= PERIOD_STARTED_NS.load(Relaxed)
 }
 
+struct Deciding;
+
+impl Deciding {
+    #[inline]
+    fn begin() -> Option<Self> {
+        if PERIOD_WRITERS.load(Relaxed) & PERIOD_CLOSED != 0 {
+            return None;
+        }
+        if PERIOD_WRITERS.fetch_add(1, SeqCst) & PERIOD_CLOSED != 0 {
+            PERIOD_WRITERS.fetch_sub(1, Release);
+            return None;
+        }
+        Some(Deciding)
+    }
+}
+
+impl Drop for Deciding {
+    #[inline]
+    fn drop(&mut self) {
+        PERIOD_WRITERS.fetch_sub(1, Release);
+    }
+}
+
 #[inline]
 fn began_in_period(start_ns: u64, period: u64) -> bool {
     period == current_period() && began_this_period(start_ns)
@@ -315,9 +335,11 @@ fn in_period(start_ns: u64, period: Option<u64>) -> bool {
 }
 
 #[inline]
-fn finish(span: Span, start: Instant, end: Instant, counted: bool, claim_culprit: bool) {
+fn finish(span: Span, start: Instant, end: Instant, period: Option<u64>, claim_culprit: bool) {
     let elapsed = end.saturating_duration_since(start);
-    if counted {
+    if let Some(_deciding) = Deciding::begin()
+        && in_period(ns_at(start), period)
+    {
         SPANS[span as usize].record(elapsed);
     }
     if claim_culprit && span.is_main_work() {
@@ -339,7 +361,7 @@ pub fn record(span: Span, elapsed: Duration) {
     }
     let end = clock_now();
     let start = end.checked_sub(elapsed).unwrap_or(end);
-    finish(span, start, end, began_this_period(ns_at(start)), true);
+    finish(span, start, end, None, true);
 }
 
 #[inline]
@@ -347,13 +369,7 @@ pub fn record_since(span: Span, start: Instant) {
     if !ENABLED {
         return;
     }
-    finish(
-        span,
-        start,
-        clock_now(),
-        began_this_period(ns_at(start)),
-        true,
-    );
+    finish(span, start, clock_now(), None, true);
 }
 
 #[inline]
@@ -361,13 +377,7 @@ pub fn record_latency_since(span: Span, start: Instant) {
     if !ENABLED {
         return;
     }
-    finish(
-        span,
-        start,
-        clock_now(),
-        began_this_period(ns_at(start)),
-        false,
-    );
+    finish(span, start, clock_now(), None, false);
 }
 
 pub fn current_span() -> Option<Span> {
@@ -420,7 +430,9 @@ pub fn keystroke_handled(action: Option<&'static str>) {
         return;
     };
     let us = now_ns().saturating_sub(started) / 1_000;
-    if began_in_period(started, KEY_PERIOD.load(Relaxed)) {
+    if let Some(_deciding) = Deciding::begin()
+        && began_in_period(started, KEY_PERIOD.load(Relaxed))
+    {
         SPANS[Span::KeyAction as usize].record_us(us);
     }
     note_action(name, us);
@@ -643,7 +655,8 @@ pub fn record_input_latency(slot: FrameSlot, sample: &InputLatency) {
     }
     let latency = sample.latency();
     let us = u64::try_from(latency.as_micros()).unwrap_or(u64::MAX);
-    if began_this_period(ns_at(sample.event_time)) {
+    let deciding = Deciding::begin();
+    if deciding.is_some() && began_this_period(ns_at(sample.event_time)) {
         INPUTS[slot as usize][sample.kind as usize].record_us(us);
         let stats = &INPUT_STATS[slot as usize][sample.kind as usize];
         stats.bands[latency_band(us)].fetch_add(1, Relaxed);
@@ -651,6 +664,7 @@ pub fn record_input_latency(slot: FrameSlot, sample: &InputLatency) {
             stats.late.fetch_add(1, Relaxed);
         }
     }
+    drop(deciding);
     if trace::on() {
         trace::push(
             slot.input_trace_name(sample.kind),
@@ -742,7 +756,8 @@ pub(crate) fn record_frame(slot: FrameSlot, window: u64, frame: &PresentedFrame,
     let draw = frame.draw();
     let handoff = frame.handoff();
     let total = frame.total();
-    if began_this_period(ns_at(frame.draw_start)) {
+    let deciding = Deciding::begin();
+    if deciding.is_some() && began_this_period(ns_at(frame.draw_start)) {
         histograms[FrameMetric::Layout as usize].record(frame.layout);
         histograms[FrameMetric::Prepaint as usize].record(frame.prepaint);
         histograms[FrameMetric::Paint as usize].record(frame.paint);
@@ -771,13 +786,15 @@ pub(crate) fn record_frame(slot: FrameSlot, window: u64, frame: &PresentedFrame,
     let input_latency = (input != 0 && end_ns > input && end_ns - input <= INPUT_LATENCY_CAP_NS)
         .then(|| end_ns - input);
     if let Some(ns) = input_latency
+        && deciding.is_some()
         && began_in_period(input, input_period)
     {
         histograms[FrameMetric::InputToFrame as usize].record_us(ns / 1_000);
     }
     LAST_ACTIVE_NS.store(end_ns, Relaxed);
     offer_culprit(Culprit::Frame(slot), total_us);
-    settle_opens(window, end_ns);
+    settle_opens(window, end_ns, deciding.is_some());
+    drop(deciding);
     if trace::on() {
         let draw_start = ns_at(frame.draw_start);
         trace::push(slot.trace_name(FrameMetric::Frame), draw_start, total);
@@ -875,7 +892,7 @@ impl Opening {
     }
 }
 
-fn settle_opens(window: u64, end_ns: u64) {
+fn settle_opens(window: u64, end_ns: u64, admitted: bool) {
     if OPENS_LIVE.load(Relaxed) == 0 {
         return;
     }
@@ -896,7 +913,7 @@ fn settle_opens(window: u64, end_ns: u64) {
             if !expired && let Some(slot) = FrameSlot::from_index(open.slot.load(Relaxed) as usize)
             {
                 let elapsed = Duration::from_nanos(end_ns.saturating_sub(started));
-                if began_in_period(started, open.period.load(Relaxed)) {
+                if admitted && began_in_period(started, open.period.load(Relaxed)) {
                     SPANS[slot.first_frame_span() as usize].record(elapsed);
                 }
                 if trace::on() {
@@ -1004,7 +1021,9 @@ pub(crate) fn main_busy_ended(at_ns: u64) {
     }
     let us = (at_ns - since) / 1_000;
     let period = BUSY_PERIOD.load(Relaxed);
-    if began_in_period(since, period) {
+    if let Some(_deciding) = Deciding::begin()
+        && began_in_period(since, period)
+    {
         SPANS[Span::MainBusy as usize].record_us(us);
     }
     if us < STALL_FLOOR_US || since < REPORTED_UNTIL_NS.load(Relaxed) {
@@ -1031,10 +1050,6 @@ fn stall(at_ns: u64, us: u64, culprit: &'static str, period: Option<u64>) {
         .position(|limit| us < *limit)
         .unwrap_or(STALL_LIMITS_US.len());
     LONGEST_STALL_US.fetch_max(us, Relaxed);
-    if in_period(at_ns, period) {
-        STALLS[bucket].fetch_add(1, Relaxed);
-        PERIOD_LONGEST_STALL_US.fetch_max(us, Relaxed);
-    }
     let action_in_flight = if us >= HANG_EVENT_FLOOR_US {
         action_in_flight()
     } else {
@@ -1050,6 +1065,12 @@ fn stall(at_ns: u64, us: u64, culprit: &'static str, period: Option<u64>) {
     if trace::on() {
         trace::push(culprit, at_ns, Duration::from_micros(us));
     }
+    let deciding = Deciding::begin();
+    let counted = deciding.is_some() && in_period(at_ns, period);
+    if counted {
+        STALLS[bucket].fetch_add(1, Relaxed);
+        PERIOD_LONGEST_STALL_US.fetch_max(us, Relaxed);
+    }
     let Ok(mut hangs) = HANGS.lock() else {
         return;
     };
@@ -1057,8 +1078,7 @@ fn stall(at_ns: u64, us: u64, culprit: &'static str, period: Option<u64>) {
     hangs.recent[slot] = Some(hang);
     hangs.next = (slot + 1) % MAX_HANGS;
     hangs.total += 1;
-    if in_period(at_ns, period) && us >= HANG_EVENT_FLOOR_US && hangs.queued_ever < MAX_HANG_EVENTS
-    {
+    if counted && us >= HANG_EVENT_FLOOR_US && hangs.queued_ever < MAX_HANG_EVENTS {
         hangs.queued_ever += 1;
         hangs.queued.push(hang);
     }
@@ -1081,14 +1101,23 @@ pub(crate) fn take_period_longest_stall() -> u64 {
     PERIOD_LONGEST_STALL_US.swap(0, Relaxed)
 }
 
-pub(crate) fn begin_hang_period() {
-    let hangs = HANGS.lock();
+pub(crate) fn begin_period<T>(baseline: impl FnOnce() -> T) -> T {
+    let _rotating = PERIOD_ROTATION
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    PERIOD_WRITERS.fetch_or(PERIOD_CLOSED, SeqCst);
+    while PERIOD_WRITERS.load(Acquire) & !PERIOD_CLOSED != 0 {
+        std::thread::yield_now();
+    }
     PERIOD_STARTED_NS.store(now_ns(), Relaxed);
     PERIOD.fetch_add(1, Release);
-    if let Ok(mut hangs) = hangs {
+    if let Ok(mut hangs) = HANGS.lock() {
         hangs.queued.clear();
         hangs.queued_ever = 0;
     }
+    let baseline = baseline();
+    PERIOD_WRITERS.fetch_and(!PERIOD_CLOSED, Release);
+    baseline
 }
 
 pub(crate) fn take_queued_hangs() -> Vec<Hang> {
@@ -1250,4 +1279,64 @@ pub(crate) fn reset_for_tests() {
     crate::reset_telemetry_for_tests();
     #[cfg(debug_assertions)]
     crate::strict::reset_for_tests();
+}
+
+#[cfg(all(test, feature = "enabled"))]
+mod tests {
+    use super::*;
+    use crate::hist::bucket_of;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+
+    const EVEN_PERIOD_US: u64 = 1;
+    const ODD_PERIOD_US: u64 = 1_000;
+
+    fn stamp(period: u64) -> u64 {
+        if period.is_multiple_of(2) {
+            EVEN_PERIOD_US
+        } else {
+            ODD_PERIOD_US
+        }
+    }
+
+    #[test]
+    fn a_sample_counted_under_one_period_never_lands_in_another() {
+        let _guard = crate::tests::GLOBALS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        reset_for_tests();
+        let stop = Arc::new(AtomicBool::new(false));
+        let writers: Vec<_> = (0..2)
+            .map(|_| {
+                let stop = stop.clone();
+                std::thread::spawn(move || {
+                    while !stop.load(Relaxed) {
+                        let guard = span(Span::SessionSave);
+                        let us = stamp(guard.period);
+                        guard.end_after(Duration::from_micros(us));
+                    }
+                })
+            })
+            .collect();
+        let histogram = &SPANS[Span::SessionSave as usize];
+        let mut baseline = begin_period(|| histogram.snapshot());
+        let mut mixed = 0;
+        let mut switches = 0;
+        while switches < 2_000 || histogram.count() < 100_000 {
+            let period = current_period();
+            let next = begin_period(|| histogram.snapshot());
+            let other_period = bucket_of(stamp(period + 1));
+            mixed += next.since(&baseline).buckets[other_period];
+            baseline = next;
+            switches += 1;
+        }
+        stop.store(true, Relaxed);
+        for writer in writers {
+            writer.join().unwrap();
+        }
+        assert_eq!(
+            mixed, 0,
+            "samples counted under one period landed in another"
+        );
+    }
 }
