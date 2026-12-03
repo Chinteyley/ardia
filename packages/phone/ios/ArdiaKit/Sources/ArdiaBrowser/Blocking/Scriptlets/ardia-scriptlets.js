@@ -26,14 +26,21 @@
     let varies = false;
     const quantifierAt = (at) => {
       const c = source[at];
-      if (c === "*" || c === "+") return { repeats: true, varies: true };
-      if (c === "?") return { repeats: false, varies: true };
-      if (c !== "{") return null;
-      braceQuantifier.lastIndex = at;
-      const brace = braceQuantifier.exec(source);
-      if (!brace) return null;
-      if (brace[2] === undefined) return { repeats: +brace[1] > 1, varies: false };
-      return { repeats: brace[3] === "" || +brace[3] > 1, varies: brace[3] === "" || +brace[3] !== +brace[1] };
+      let found;
+      let end = at + 1;
+      if (c === "*" || c === "+") found = { repeats: true, varies: true };
+      else if (c === "?") found = { repeats: false, varies: true };
+      else if (c === "{") {
+        braceQuantifier.lastIndex = at;
+        const brace = braceQuantifier.exec(source);
+        if (!brace) return null;
+        end = braceQuantifier.lastIndex;
+        const unbounded = brace[2] !== undefined && brace[3] === "";
+        const most = brace[2] === undefined ? +brace[1] : unbounded ? Infinity : +brace[3];
+        found = { repeats: most > 1, varies: most !== +brace[1] };
+      } else return null;
+      found.end = source[end] === "?" ? end + 1 : end;
+      return found;
     };
     const skipBraces = (at) => {
       while (at < source.length && source[at] !== "}") at += source[at] === "\\" ? 2 : 1;
@@ -43,13 +50,13 @@
       const c = source[i];
       if (c === "\\") {
         const escaped = source[++i];
-        if ((escaped >= "1" && escaped <= "9") || escaped === "k") varies = true;
+        if ((escaped >= "1" && escaped <= "9") || escaped === "k" || (nestedClasses && escaped === "p")) varies = true;
         if (unicode && "pPu".includes(escaped) && source[i + 1] === "{") i = skipBraces(i + 1);
       } else if (c === "[") {
         let depth = 1;
         while (depth > 0 && ++i < source.length) {
           if (source[i] === "\\") {
-            if (nestedClasses && source[i + 1] === "q") varies = true;
+            if (nestedClasses && (source[i + 1] === "q" || source[i + 1] === "p")) varies = true;
             i = unicode && "pPuq".includes(source[i + 1]) && source[i + 2] === "{" ? skipBraces(i + 2) : i + 1;
           } else if (source[i] === "]") depth--;
           else if (source[i] === "[" && nestedClasses) depth++;
@@ -66,8 +73,15 @@
         const quantifier = quantifierAt(i + 1);
         if (varies && quantifier && quantifier.repeats) return true;
         varies = outer.pop() || varies || (quantifier !== null && quantifier.varies);
-      } else if (c === "|" || (quantifierAt(i) || {}).varies) {
+        if (quantifier) i = quantifier.end - 1;
+      } else if (c === "|") {
         varies = true;
+      } else {
+        const quantifier = quantifierAt(i);
+        if (quantifier) {
+          varies = varies || quantifier.varies;
+          i = quantifier.end - 1;
+        }
       }
     }
     return false;
