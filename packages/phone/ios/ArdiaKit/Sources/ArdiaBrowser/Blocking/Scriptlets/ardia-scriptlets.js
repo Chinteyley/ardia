@@ -21,6 +21,7 @@
   if (!chosen.size) return;
 
   const braceQuantifier = /\{(\d+)(,(\d*))?\}/y;
+  const leadingZeros = /^0+(?=\d)/;
   const repeatsAGroupThatVaries = (source, unicode) => {
     const outer = [];
     let varies = false;
@@ -35,9 +36,9 @@
         const brace = braceQuantifier.exec(source);
         if (!brace) return null;
         end = braceQuantifier.lastIndex;
-        const unbounded = brace[2] !== undefined && brace[3] === "";
-        const most = brace[2] === undefined ? +brace[1] : unbounded ? Infinity : +brace[3];
-        found = { repeats: most > 1, varies: most !== +brace[1] };
+        const least = brace[1].replace(leadingZeros, "");
+        const most = brace[2] === undefined ? least : brace[3] === "" ? null : brace[3].replace(leadingZeros, "");
+        found = { repeats: most === null || (most !== "0" && most !== "1"), varies: most !== least };
       } else return null;
       found.end = source[end] === "?" ? end + 1 : end;
       return found;
