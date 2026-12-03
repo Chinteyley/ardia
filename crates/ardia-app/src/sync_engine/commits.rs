@@ -34,6 +34,7 @@ pub fn ensure_sgen(state: &mut ScopeState) -> String {
 pub fn lasting(doc: &SyncDoc) -> SyncDoc {
     SyncDoc {
         last_synced_at: None,
+        clock: None,
         ..doc.clone()
     }
 }
@@ -514,7 +515,9 @@ impl Writer {
                     }
                 }
             }
-            let lasting_changed = lasting(&meta) != lasting(&head.doc);
+            let clock_unsaved = meta.clock != head.doc.clock
+                && meta.clock.as_deref() != head.clock.as_deref();
+            let lasting_changed = lasting(&meta) != lasting(&head.doc) || clock_unsaved;
             let any_change = meta != *head.doc;
             let idle_over = now_ms() - self.doc_saved_at >= DOC_IDLE_MS;
             let doc_in = !step.keep_doc_out

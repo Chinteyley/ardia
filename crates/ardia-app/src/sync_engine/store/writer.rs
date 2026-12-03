@@ -28,6 +28,7 @@ use super::model::{
 
 pub const FRAMES_LIMIT: u64 = 400;
 pub const BYTES_LIMIT: u64 = 1_000_000;
+pub const MAX_COMPACT_BYTES_LIMIT: u64 = 16_000_000;
 pub const COMPACT_EVERY_MS: i64 = 60 * 60_000;
 pub const STORE_DIR: &str = "sync";
 
@@ -1139,9 +1140,14 @@ impl SyncStore {
         Ok(stopped)
     }
 
+    pub fn bytes_limit(&self) -> u64 {
+        self.snapshot_bytes
+            .clamp(BYTES_LIMIT, MAX_COMPACT_BYTES_LIMIT)
+    }
+
     pub fn compaction_due(&self, now: i64) -> bool {
         self.head.id.n >= FRAMES_LIMIT
-            || self.bytes >= BYTES_LIMIT
+            || self.bytes >= self.bytes_limit()
             || (self.head.id.n > 0 && now - self.compacted_at >= COMPACT_EVERY_MS)
     }
 
