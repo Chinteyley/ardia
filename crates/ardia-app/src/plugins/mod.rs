@@ -72,6 +72,14 @@ impl PluginEnv for CoordinatorEnv {
         });
     }
 
+    fn discovery_finished(&self) {
+        self.with(|c| {
+            c.signal.emit(HostTopics::PLUGINS);
+            crate::config_theme::plugins_changed(c);
+            c.mark_dirty();
+        });
+    }
+
     fn window_eligible(&self, window: &WindowId) -> bool {
         self.with(|c| eligible(&c.store().snapshot(), window))
             .unwrap_or(false)
@@ -487,10 +495,36 @@ impl AppCoordinator {
 
     pub(crate) fn plugins_decide(&self, event: &str) -> bool {
         self.plugin_service()
-            .is_some_and(|s| !s.plugins_deciding(event).is_empty())
+            .is_some_and(|s| s.is_discovering() || !s.plugins_deciding(event).is_empty())
     }
 
     pub(crate) fn ask_plugins_then<T: 'static>(
+        &self,
+        event: &'static str,
+        held: Option<&str>,
+        data: serde_json::Value,
+        read: impl FnOnce(&AppCoordinator, &serde_json::Value) -> Option<T> + 'static,
+        then: impl FnOnce(&AppCoordinator, Option<T>) + 'static,
+    ) {
+        let Some(service) = self.plugin_service() else {
+            return then(self, None);
+        };
+        if let Some(wait) = service.when_discovered() {
+            let me = self.weak();
+            let held = held.map(str::to_owned);
+            self.spawn(async move {
+                let _ = wait.await;
+                let Some(me) = me.upgrade() else {
+                    return;
+                };
+                me.ask_plugins_ready(event, held.as_deref(), data, read, then);
+            });
+            return;
+        }
+        self.ask_plugins_ready(event, held, data, read, then);
+    }
+
+    fn ask_plugins_ready<T: 'static>(
         &self,
         event: &'static str,
         held: Option<&str>,
@@ -577,7 +611,11 @@ mod tests {
             PluginFolders::new(data.clone(), data.join("config")),
             Arc::new(CoordinatorEnv::new(Weak::new())),
         );
+        service.begin_async_start();
+        let waiter = service.when_discovered().expect("discovery waiter");
         service.stop_all();
+        assert!(!service.is_discovering());
+        assert!(futures::executor::block_on(waiter).is_ok());
         assert!(!service.start_if_running());
         service.watch_folders();
         assert!(!service.watching_folders());

@@ -587,10 +587,12 @@ impl Shell {
             log::debug!("{window}'s engine window closed before it could show");
             return;
         }
+        let background = self.coordinator.config().background
+            || (host.is_none() && !self.coordinator.should_focus_browser_window(&window));
         let target = OpenWindowTarget {
             window_id: window.clone(),
             host_window: external(host),
-            background: self.coordinator.config().background,
+            background,
         };
         let ui: Arc<dyn UiHost> = self.coordinator.clone();
         let opening = ardia_profile::window_opening(match kind {

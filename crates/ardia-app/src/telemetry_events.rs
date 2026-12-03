@@ -659,7 +659,7 @@ pub fn launch_properties(input: &LaunchInput) -> Map<String, Value> {
         json!(
             input
                 .update_prewarm
-                .filter(|record| record.at_ms > 0)
+                .filter(|record| record.at_ms > 0 && record.at_ms <= t0)
                 .map(|record| ago(t0 - record.at_ms))
         ),
     );
@@ -1644,6 +1644,26 @@ mod tests {
         });
         assert_eq!(props["update_prewarm"], "done");
         assert_eq!(props["update_prewarm_ago"], "<1m");
+        let future = launch_properties(&LaunchInput {
+            t0,
+            main: None,
+            engine: None,
+            first_window: None,
+            tabs: 1,
+            windows: 1,
+            history: 0,
+            oldest_visit: None,
+            boot_time: None,
+            session: session(),
+            load_1m: None,
+            launched_hidden: false,
+            update_prewarm: Some(crate::update_prewarm::PrewarmRecord {
+                status: 0,
+                at_ms: t0 + 1_000,
+                ms: 1_200,
+            }),
+        });
+        assert_eq!(future["update_prewarm_ago"], Value::Null);
         let journey = crate::launch_journey::LaunchJourney::default();
         props.extend(crate::launch_journey::launch_mark_properties(
             &journey,

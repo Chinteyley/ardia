@@ -949,7 +949,7 @@ fn drop_staged(staged: &Staged, latest: Option<String>) {
             channel_name(current_channel())
         ),
     }
-    crate::update_prewarm::stop();
+    crate::update_prewarm::reject();
     STAGED_ACTION
         .with(|action| *action.borrow_mut() = Some((staged.build.clone(), StagedAction::Drop)));
     set_pending(None);
@@ -958,7 +958,7 @@ fn drop_staged(staged: &Staged, latest: Option<String>) {
 
 pub fn staged_skipped_by_user(build: Option<String>) {
     log::info!("[updater] the update was skipped in the updater's window");
-    crate::update_prewarm::stop();
+    crate::update_prewarm::reject();
     let staged_build = STAGED.with(|staged| staged.borrow_mut().take().map(|staged| staged.build));
     STAGED_ACTION.with(|action| *action.borrow_mut() = None);
     if let Some(build) = build.or(staged_build) {
@@ -1899,11 +1899,35 @@ mod platform {
         fn call(&self, choice: isize) {
             self.0.call((choice,));
         }
+
+        fn skip_keeping_skips(&self) {
+            skip_keeping_skips(&self.0);
+        }
+
+        fn answer_install(&self, outcome: crate::update_prewarm::InstallOutcome) {
+            match outcome {
+                crate::update_prewarm::InstallOutcome::Proceed => self.call(CHOICE_INSTALL),
+                crate::update_prewarm::InstallOutcome::Reject => self.skip_keeping_skips(),
+            }
+        }
+    }
+
+    type PendingInstall =
+        std::sync::Arc<parking_lot::Mutex<Option<crate::update_prewarm::InstallHold>>>;
+
+    fn replace_pending_install(
+        slot: &PendingInstall,
+        next: Option<crate::update_prewarm::InstallHold>,
+    ) {
+        if let Some(previous) = std::mem::replace(&mut *slot.lock(), next) {
+            previous.cancel();
+        }
     }
 
     pub struct DriverIvars {
         standard: Retained<AnyObject>,
         shown_build: std::cell::RefCell<Option<String>>,
+        pending_install: PendingInstall,
     }
 
     define_class!(
@@ -1941,20 +1965,24 @@ mod platform {
                     if user.as_bool() {
                         note_later(SwitchEvent::Switched(current_channel()));
                     }
-                    crate::update_prewarm::stop();
+                    replace_pending_install(&self.ivars().pending_install, None);
+                    crate::update_prewarm::reject();
                     return skip_keeping_skips(reply);
                 }
                 if stage == STAGE_INSTALLING {
                     match answer_for_staged(&build, &item_version(item), channel.as_deref(), user.as_bool()) {
                         StagedAnswer::Skip => {
-                            crate::update_prewarm::stop();
+                            replace_pending_install(&self.ivars().pending_install, None);
+                            crate::update_prewarm::reject();
                             return skip_keeping_skips(reply);
                         }
                         StagedAnswer::Install => {
                             let reply = SendChoiceReply(reply.copy());
-                            crate::update_prewarm::before_install(&build, move || {
-                                reply.call(CHOICE_INSTALL)
-                            });
+                            let hold =
+                                crate::update_prewarm::before_install(&build, move |outcome| {
+                                    reply.answer_install(outcome);
+                                });
+                            replace_pending_install(&self.ivars().pending_install, Some(hold));
                             return;
                         }
                         StagedAnswer::Keep => {
@@ -1975,12 +2003,14 @@ mod platform {
                     return reply.call((CHOICE_DISMISS,));
                 }
                 let installing_build = (stage == STAGE_INSTALLING).then_some(build);
+                let pending_install = std::sync::Arc::clone(&self.ivars().pending_install);
                 let reply = reply.copy();
                 let carried = crate::counted::carried();
                 let watched = block2::RcBlock::new(move |choice: isize| {
                     let _counting = carried.enter();
                     if choice == CHOICE_SKIP {
-                        crate::update_prewarm::stop();
+                        replace_pending_install(&pending_install, None);
+                        crate::update_prewarm::reject();
                         let build = installing_build.clone();
                         later(std::time::Duration::ZERO, move || {
                             super::staged_skipped_by_user(build)
@@ -1992,9 +2022,10 @@ mod platform {
                         && let Some(build) = installing_build.as_deref()
                     {
                         let reply = SendChoiceReply(reply.clone());
-                        crate::update_prewarm::before_install(build, move || {
-                            reply.call(CHOICE_INSTALL)
+                        let hold = crate::update_prewarm::before_install(build, move |outcome| {
+                            reply.answer_install(outcome);
                         });
+                        replace_pending_install(&pending_install, Some(hold));
                         return;
                     }
                     reply.call((choice,));
@@ -2015,6 +2046,7 @@ mod platform {
                 if let Some(build) = build.as_deref() {
                     crate::update_prewarm::warm(build);
                 }
+                let pending_install = std::sync::Arc::clone(&self.ivars().pending_install);
                 let reply = reply.copy();
                 let carried = crate::counted::carried();
                 let watched = block2::RcBlock::new(move |choice: isize| {
@@ -2023,13 +2055,15 @@ mod platform {
                         && let Some(build) = build.as_deref()
                     {
                         let reply = SendChoiceReply(reply.clone());
-                        crate::update_prewarm::before_install(build, move || {
-                            reply.call(CHOICE_INSTALL)
+                        let hold = crate::update_prewarm::before_install(build, move |outcome| {
+                            reply.answer_install(outcome);
                         });
+                        replace_pending_install(&pending_install, Some(hold));
                         return;
                     }
                     if choice == CHOICE_SKIP {
-                        crate::update_prewarm::stop();
+                        replace_pending_install(&pending_install, None);
+                        crate::update_prewarm::reject();
                     }
                     reply.call((choice,));
                 });
@@ -2040,6 +2074,7 @@ mod platform {
 
             #[unsafe(method(dismissUpdateInstallation))]
             fn dismiss_installation(&self) {
+                replace_pending_install(&self.ivars().pending_install, None);
                 *self.ivars().shown_build.borrow_mut() = None;
                 let _: () = unsafe { msg_send![&*self.ivars().standard, dismissUpdateInstallation] };
             }
@@ -2051,6 +2086,7 @@ mod platform {
             let this = QuietDriver::alloc().set_ivars(DriverIvars {
                 standard,
                 shown_build: std::cell::RefCell::new(None),
+                pending_install: std::sync::Arc::new(parking_lot::Mutex::new(None)),
             });
             unsafe { msg_send![super(this), init] }
         }

@@ -719,6 +719,7 @@ impl AppCoordinator {
     pub fn start_plugins_async(self: &Arc<Self>, data_dir: &std::path::Path, scratch: bool) {
         let started = std::time::Instant::now();
         let service = crate::plugins::create(self, data_dir, scratch);
+        service.begin_async_start();
         let config_dir = service.folders().config_dir.clone();
         *self.plugins.lock() = Some(service.clone());
         crate::config_problems::start(self);
@@ -745,6 +746,11 @@ impl AppCoordinator {
 
     pub fn plugin_service(&self) -> Option<Arc<crate::plugins::PluginService>> {
         self.plugins.lock().clone()
+    }
+
+    pub(crate) fn plugins_discovering(&self) -> bool {
+        self.plugin_service()
+            .is_some_and(|service| service.is_discovering())
     }
 
     pub fn set_waker(&self, waker: impl Fn() + Send + Sync + 'static) {
@@ -1018,11 +1024,12 @@ impl AppCoordinator {
         for _ in 0..MAX_PUMP_ROUNDS {
             let events = self.feed.take_counted();
             let jobs: Vec<Job> = self.jobs.lock().drain(..).collect();
-            let urls: Vec<crate::counted::Counted<(String, Batch)>> = if self.is_started() {
-                std::mem::take(&mut *self.pending_urls.lock())
-            } else {
-                Vec::new()
-            };
+            let urls: Vec<crate::counted::Counted<(String, Batch)>> =
+                if self.is_started() && !self.plugins_discovering() {
+                    std::mem::take(&mut *self.pending_urls.lock())
+                } else {
+                    Vec::new()
+                };
             let dirty = self.dirty.swap(false, Ordering::AcqRel);
             if events.is_empty() && jobs.is_empty() && urls.is_empty() && !dirty {
                 break;
@@ -2385,6 +2392,17 @@ impl AppCoordinator {
             }
             #[cfg(not(target_os = "macos"))]
             let _ = (new_ptr, replaced);
+        }
+    }
+
+    pub fn should_focus_browser_window(&self, window: &WindowId) -> bool {
+        if self.config.background {
+            return false;
+        }
+        let state = self.store.snapshot();
+        match state.focus_order.first() {
+            Some(focused) => focused == window,
+            None => crate::reconcile::primary_browser_window(&state).as_ref() == Some(window),
         }
     }
 
@@ -5561,6 +5579,8 @@ mod tests {
             .window
             .expect("second id");
         assert_eq!(app.focused_window().as_ref(), Some(&second));
+        assert!(app.should_focus_browser_window(&second));
+        assert!(!app.should_focus_browser_window(&first));
         app.start();
         let opened_pass_1: Vec<WindowId> = app
             .take_effects()
@@ -5585,6 +5605,55 @@ mod tests {
         assert_eq!(mock.live_tabs().len(), 1);
         app.pump();
         assert_eq!(mock.live_tabs().len(), 2);
+    }
+
+    #[test]
+    fn saved_plugin_page_and_queued_launch_urls_wait_for_plugin_discovery() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = std::fs::canonicalize(dir.path()).unwrap();
+        let store = Arc::new(BrowserStore::in_memory(
+            ardia_state::BrowserState::from_session(
+                ardia_state::persistence::session::SessionData::fresh(
+                    ardia_state::persistence::session::LoadOptions::default(),
+                ),
+                1_795_000_000_000,
+            ),
+            ardia_state::ids::IdGen::with_launch("unit-plugin-defer"),
+        ));
+        let engine: Arc<dyn BrowserEngine> = Arc::new(ardia_engine::MockBrowserEngine::started());
+        let app = AppCoordinator::new(store, engine, CoordinatorConfig::default());
+        let service = crate::plugins::create(&app, &data, true);
+        service.begin_async_start();
+        *app.plugins.lock() = Some(Arc::clone(&service));
+
+        let window = app
+            .dispatch_action(Action::OpenWindow {
+                kind: ardia_state::windows::WindowKind::Main,
+                profile: None,
+                url: Some("ardia://demo-plugin/home".into()),
+                frame: None,
+            })
+            .expect("window")
+            .window
+            .expect("window id");
+        let plugin_tab = app
+            .store()
+            .snapshot()
+            .window(window.as_str())
+            .and_then(|w| w.active_tab().cloned())
+            .expect("plugin tab");
+        app.queue_urls(["https://launch-link.example/".to_owned()]);
+        app.start();
+        app.pump();
+
+        assert!(app.engine_tab(&plugin_tab).is_none());
+        assert_eq!(app.pending_urls.lock().len(), 1);
+
+        service.finish_discovery();
+        app.pump();
+
+        assert!(app.engine_tab(&plugin_tab).is_some());
+        assert!(app.pending_urls.lock().is_empty());
     }
 
     #[test]

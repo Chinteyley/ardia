@@ -117,6 +117,9 @@ pub trait PluginEnv: Send + Sync {
     fn events_closed(&self, connection: u64) {
         let _ = connection;
     }
+    fn discovery_finished(&self) {
+        self.notify();
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -272,6 +275,8 @@ struct State {
     next_generation: u64,
     next_consent: u64,
     stopped: bool,
+    discovering: bool,
+    discovery_waiters: Vec<futures::channel::oneshot::Sender<()>>,
     isolated: bool,
     candidates: BTreeMap<String, Listing>,
     unsaved: Option<String>,
@@ -490,6 +495,46 @@ impl PluginService {
         self.state.lock().refuses_removal = refuses;
     }
 
+    pub fn begin_async_start(&self) {
+        let mut state = self.state.lock();
+        if !state.stopped {
+            state.discovering = true;
+        }
+    }
+
+    pub fn is_discovering(&self) -> bool {
+        self.state.lock().discovering
+    }
+
+    pub fn when_discovered(&self) -> Option<futures::channel::oneshot::Receiver<()>> {
+        let mut state = self.state.lock();
+        if !state.discovering {
+            return None;
+        }
+        let (tx, rx) = futures::channel::oneshot::channel();
+        state.discovery_waiters.push(tx);
+        Some(rx)
+    }
+
+    pub(crate) fn finish_discovery(&self) {
+        let (waiters, stopped, changed) = {
+            let mut state = self.state.lock();
+            let changed = state.discovering;
+            state.discovering = false;
+            (
+                std::mem::take(&mut state.discovery_waiters),
+                state.stopped,
+                changed,
+            )
+        };
+        for waiter in waiters {
+            let _ = waiter.send(());
+        }
+        if changed && !stopped {
+            self.env.discovery_finished();
+        }
+    }
+
     pub fn start(&self) {
         self.start_inner(false);
     }
@@ -499,6 +544,15 @@ impl PluginService {
     }
 
     fn start_inner(&self, respect_stopped: bool) -> bool {
+        struct DiscoveryRelease<'a>(&'a PluginService);
+
+        impl Drop for DiscoveryRelease<'_> {
+            fn drop(&mut self) {
+                self.0.finish_discovery();
+            }
+        }
+
+        let _release = DiscoveryRelease(self);
         if respect_stopped && self.state.lock().stopped {
             return false;
         }
@@ -518,6 +572,7 @@ impl PluginService {
                 .filter(|n| state.active(n).is_some_and(PluginManifest::runs_eagerly))
                 .collect()
         };
+        self.finish_discovery();
         for name in eager {
             if respect_stopped && self.state.lock().stopped {
                 return false;
@@ -600,12 +655,22 @@ impl PluginService {
     }
 
     pub fn stop_all(&self) {
-        self.stop_watching_folders();
-        let names: Vec<String> = {
+        let (watcher, names, waiters) = {
             let mut state = self.state.lock();
             state.stopped = true;
-            state.supervised.keys().cloned().collect()
+            state.discovering = false;
+            (
+                state.folder_watch.take(),
+                state.supervised.keys().cloned().collect::<Vec<_>>(),
+                std::mem::take(&mut state.discovery_waiters),
+            )
         };
+        if let Some(watcher) = watcher {
+            watcher.stop();
+        }
+        for waiter in waiters {
+            let _ = waiter.send(());
+        }
         for name in names {
             self.stop_process(&name);
         }
