@@ -4039,13 +4039,22 @@ extern "C" ArdiaBridgeStatus ardia_bridge_share(const char *json, void *view, do
       return ARDIA_BRIDGE_OK;
     }
     if (!anchor.window) return ARDIA_BRIDGE_BAD_ARGUMENT;
-    static NSSharingServicePicker *shown = nil;
-    static ABShareDelegate *delegate = nil;
-    delegate = [ABShareDelegate new];
-    delegate.file = cleanup;
-    shown = [[NSSharingServicePicker alloc] initWithItems:items];
-    shown.delegate = delegate;
-    [shown showRelativeToRect:rect ofView:anchor preferredEdge:edge];
+    __weak NSView *weakAnchor = anchor;
+    NSArray *sharedItems = [items copy];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      NSView *strongAnchor = weakAnchor;
+      if (!strongAnchor || !strongAnchor.window) {
+        RemoveSharedFile(cleanup);
+        return;
+      }
+      static NSSharingServicePicker *shown = nil;
+      static ABShareDelegate *delegate = nil;
+      delegate = [ABShareDelegate new];
+      delegate.file = cleanup;
+      shown = [[NSSharingServicePicker alloc] initWithItems:sharedItems];
+      shown.delegate = delegate;
+      [shown showRelativeToRect:rect ofView:strongAnchor preferredEdge:edge];
+    });
     return ARDIA_BRIDGE_OK;
   });
 }
@@ -4054,7 +4063,6 @@ extern "C" ArdiaBridgeStatus ardia_bridge_workspace(const char *json, char **out
   return Guarded([&]() -> ArdiaBridgeStatus {
     NSDictionary *spec = Parse(json);
     NSString *op = OptStr(spec, @"op");
-    NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
     if ([op isEqualToString:@"openUrl"]) {
       NSURL *url = [NSURL URLWithString:Str(spec, @"url")];
       if (!url.scheme.length) Bad(@"that isn't a URL");
@@ -4062,11 +4070,22 @@ extern "C" ArdiaBridgeStatus ardia_bridge_workspace(const char *json, char **out
         NSLog(@"[ardia-engine] background: %@ link not opened", url.scheme);
         SetOut(out_json, @NO);
       } else {
-        SetOut(out_json, @([workspace openURL:url]));
+        dispatch_async(dispatch_get_main_queue(), ^{
+          [NSWorkspace.sharedWorkspace openURL:url];
+        });
+        SetOut(out_json, @YES);
       }
     } else if ([op isEqualToString:@"openPath"]) {
-      NSURL *url = [NSURL fileURLWithPath:Str(spec, @"path")];
-      SetOut(out_json, Background() ? @NO : @([workspace openURL:url]));
+      NSString *path = Str(spec, @"path");
+      NSURL *url = [NSURL fileURLWithPath:path];
+      if (Background() || ![NSFileManager.defaultManager fileExistsAtPath:path]) {
+        SetOut(out_json, @NO);
+      } else {
+        dispatch_async(dispatch_get_main_queue(), ^{
+          [NSWorkspace.sharedWorkspace openURL:url];
+        });
+        SetOut(out_json, @YES);
+      }
     } else if ([op isEqualToString:@"reveal"]) {
       NSMutableArray<NSURL *> *urls = [NSMutableArray array];
       for (NSString *path in Strings(spec, @"paths")) [urls addObject:[NSURL fileURLWithPath:path]];
@@ -4074,7 +4093,10 @@ extern "C" ArdiaBridgeStatus ardia_bridge_workspace(const char *json, char **out
       if (Background()) {
         SetOut(out_json, @NO);
       } else {
-        [workspace activateFileViewerSelectingURLs:urls];
+        NSArray<NSURL *> *selected = [urls copy];
+        dispatch_async(dispatch_get_main_queue(), ^{
+          [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:selected];
+        });
         SetOut(out_json, @YES);
       }
     } else {

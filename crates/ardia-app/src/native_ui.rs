@@ -196,28 +196,35 @@ mod mac {
     }
 
     pub fn popup(items: &[NativeMenuItem], answer: Box<dyn FnOnce(Option<String>) + Send>) {
-        let Some(mtm) = MainThreadMarker::new() else {
+        if MainThreadMarker::new().is_none() {
             answer(None);
             return;
-        };
-        let choice = target(mtm);
-        let mut ids = Vec::new();
-        let menu = build(items, &mut ids, &choice, mtm);
-        CHOSEN.with(|chosen| chosen.set(-1));
+        }
+        let items = items.to_vec();
         let token = crate::counted::token();
         let location = NSEvent::mouseLocation();
-        menu.popUpMenuPositioningItem_atLocation_inView(None, location, None);
-        let on_close = CHOSEN.with(Cell::get);
-        super::after_menu_actions(
-            move |read| crate::counted::main_queue::later_under(token, Duration::ZERO, read),
-            Box::new(move || {
-                let chosen = CHOSEN.with(Cell::get);
-                if on_close < 0 && chosen >= 0 {
-                    ardia_telemetry::counts::count(super::PICKS_AFTER_CLOSE);
-                }
-                answer(super::picked(&ids, chosen))
-            }),
-        );
+        crate::counted::main_queue::later_under(token.clone(), Duration::ZERO, move || {
+            let Some(mtm) = MainThreadMarker::new() else {
+                answer(None);
+                return;
+            };
+            let choice = target(mtm);
+            let mut ids = Vec::new();
+            let menu = build(&items, &mut ids, &choice, mtm);
+            CHOSEN.with(|chosen| chosen.set(-1));
+            menu.popUpMenuPositioningItem_atLocation_inView(None, location, None);
+            let on_close = CHOSEN.with(Cell::get);
+            super::after_menu_actions(
+                move |read| crate::counted::main_queue::later_under(token, Duration::ZERO, read),
+                Box::new(move || {
+                    let chosen = CHOSEN.with(Cell::get);
+                    if on_close < 0 && chosen >= 0 {
+                        ardia_telemetry::counts::count(super::PICKS_AFTER_CLOSE);
+                    }
+                    answer(super::picked(&ids, chosen))
+                }),
+            );
+        });
     }
 
     pub fn file_icon_png(path: &str, points: f64) -> Option<Vec<u8>> {

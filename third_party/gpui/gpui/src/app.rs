@@ -395,15 +395,29 @@ impl Application {
 
     /// Invokes a handler when an already-running application is launched.
     /// On macOS, this can occur when the application icon is double-clicked or the app is launched via the dock.
-    pub fn on_reopen<F>(&self, mut callback: F) -> &Self
+    pub fn on_reopen<F>(&self, callback: F) -> &Self
     where
         F: 'static + FnMut(&mut App),
     {
         let this = Rc::downgrade(&self.0);
+        let (foreground, background) = {
+            let cx = self.0.borrow();
+            (
+                cx.foreground_executor.clone(),
+                cx.background_executor.clone(),
+            )
+        };
+        let callback = Rc::new(RefCell::new(callback));
         self.0.borrow_mut().platform.on_reopen(Box::new(move || {
-            if let Some(app) = this.upgrade() {
-                callback(&mut app.borrow_mut());
-            }
+            let callback = callback.clone();
+            run_when_app_unborrowed(
+                this.clone(),
+                foreground.clone(),
+                background.clone(),
+                move |cx| {
+                    (callback.borrow_mut())(cx);
+                },
+            );
         }));
         self
     }
@@ -1148,110 +1162,170 @@ impl App {
         #[cfg(feature = "profiler")]
         crate::profiler::journal::observe_power(&app.borrow());
 
+        let cb_foreground = app.borrow().foreground_executor.clone();
+        let cb_background = app.borrow().background_executor.clone();
+
         platform.on_keyboard_layout_change(Box::new({
             let app = Rc::downgrade(&app);
+            let foreground = cb_foreground.clone();
+            let background = cb_background.clone();
             move || {
-                if let Some(app) = app.upgrade() {
-                    let cx = &mut app.borrow_mut();
-                    cx.keyboard_layout = cx.platform.keyboard_layout();
-                    cx.keyboard_mapper = cx.platform.keyboard_mapper();
-                    cx.keyboard_layout_observers
-                        .clone()
-                        .retain(move |callback| (callback)(cx));
-                }
+                run_when_app_unborrowed(
+                    app.clone(),
+                    foreground.clone(),
+                    background.clone(),
+                    |cx| {
+                        cx.keyboard_layout = cx.platform.keyboard_layout();
+                        cx.keyboard_mapper = cx.platform.keyboard_mapper();
+                        cx.keyboard_layout_observers
+                            .clone()
+                            .retain(move |callback| (callback)(cx));
+                    },
+                );
             }
         }));
 
         platform.on_text_scale_factor_change(Box::new({
             let app = Rc::downgrade(&app);
+            let foreground = cb_foreground.clone();
+            let background = cb_background.clone();
             move || {
-                if let Some(app) = app.upgrade() {
-                    let cx = &mut app.borrow_mut();
-                    cx.text_scale_factor_observers
-                        .clone()
-                        .retain(move |callback| (callback)(cx));
-                }
+                run_when_app_unborrowed(
+                    app.clone(),
+                    foreground.clone(),
+                    background.clone(),
+                    |cx| {
+                        cx.text_scale_factor_observers
+                            .clone()
+                            .retain(move |callback| (callback)(cx));
+                    },
+                );
             }
         }));
 
         platform.on_thermal_state_change(Box::new({
             let app = Rc::downgrade(&app);
+            let foreground = cb_foreground.clone();
+            let background = cb_background.clone();
             move || {
-                if let Some(app) = app.upgrade() {
-                    let cx = &mut app.borrow_mut();
-                    cx.thermal_state_observers
-                        .clone()
-                        .retain(move |callback| (callback)(cx));
-                }
+                run_when_app_unborrowed(
+                    app.clone(),
+                    foreground.clone(),
+                    background.clone(),
+                    |cx| {
+                        cx.thermal_state_observers
+                            .clone()
+                            .retain(move |callback| (callback)(cx));
+                    },
+                );
             }
         }));
 
         platform.on_displays_changed(Box::new({
             let app = Rc::downgrade(&app);
+            let foreground = cb_foreground.clone();
+            let background = cb_background.clone();
             move || {
-                if let Some(app) = app.upgrade() {
-                    app.borrow_mut().displays_changed();
-                }
+                run_when_app_unborrowed(
+                    app.clone(),
+                    foreground.clone(),
+                    background.clone(),
+                    |cx| {
+                        cx.displays_changed();
+                    },
+                );
             }
         }));
 
         platform.on_system_sleep(Box::new({
             let app = Rc::downgrade(&app);
+            let foreground = cb_foreground.clone();
+            let background = cb_background.clone();
             move || {
-                if let Some(app) = app.upgrade() {
-                    let cx = &mut app.borrow_mut();
-                    cx.system_sleep_observers
-                        .clone()
-                        .retain(move |callback| (callback)(cx));
-                }
+                run_when_app_unborrowed(
+                    app.clone(),
+                    foreground.clone(),
+                    background.clone(),
+                    |cx| {
+                        cx.system_sleep_observers
+                            .clone()
+                            .retain(move |callback| (callback)(cx));
+                    },
+                );
             }
         }));
 
         platform.on_system_wake(Box::new({
             let app = Rc::downgrade(&app);
+            let foreground = cb_foreground.clone();
+            let background = cb_background.clone();
             move || {
-                if let Some(app) = app.upgrade() {
-                    let cx = &mut app.borrow_mut();
-                    cx.system_wake_observers
-                        .clone()
-                        .retain(move |callback| (callback)(cx));
-                }
+                run_when_app_unborrowed(
+                    app.clone(),
+                    foreground.clone(),
+                    background.clone(),
+                    |cx| {
+                        cx.system_wake_observers
+                            .clone()
+                            .retain(move |callback| (callback)(cx));
+                    },
+                );
             }
         }));
 
         platform.on_app_lifecycle(Box::new({
             let app = Rc::downgrade(&app);
+            let foreground = cb_foreground.clone();
+            let background = cb_background.clone();
             move |phase| {
-                if let Some(app) = app.upgrade() {
-                    app.borrow_mut().update(|cx| {
-                        cx.app_lifecycle_observers
-                            .clone()
-                            .retain(|callback| callback(phase, cx));
-                    });
-                }
+                run_when_app_unborrowed(
+                    app.clone(),
+                    foreground.clone(),
+                    background.clone(),
+                    move |cx| {
+                        cx.update(|cx| {
+                            cx.app_lifecycle_observers
+                                .clone()
+                                .retain(|callback| callback(phase, cx));
+                        });
+                    },
+                );
             }
         }));
 
         platform.on_memory_warning(Box::new({
             let app = Rc::downgrade(&app);
+            let foreground = cb_foreground.clone();
+            let background = cb_background.clone();
             move || {
-                if let Some(app) = app.upgrade() {
-                    app.borrow_mut().update(|cx| {
-                        cx.memory_warning_observers
-                            .clone()
-                            .retain(|callback| callback(cx));
-                    });
-                }
+                run_when_app_unborrowed(
+                    app.clone(),
+                    foreground.clone(),
+                    background.clone(),
+                    |cx| {
+                        cx.update(|cx| {
+                            cx.memory_warning_observers
+                                .clone()
+                                .retain(|callback| callback(cx));
+                        });
+                    },
+                );
             }
         }));
 
         platform.on_power_mode_change(Box::new({
             let app = Rc::downgrade(&app);
+            let foreground = cb_foreground;
+            let background = cb_background;
             move || {
-                if let Some(app) = app.upgrade() {
-                    let power_mode = app.borrow().platform.power_mode();
-                    app.borrow_mut().power_mode = power_mode;
-                }
+                run_when_app_unborrowed(
+                    app.clone(),
+                    foreground.clone(),
+                    background.clone(),
+                    |cx| {
+                        cx.power_mode = cx.platform.power_mode();
+                    },
+                );
             }
         }));
 
@@ -1277,7 +1351,39 @@ impl App {
 
         app
     }
+}
 
+fn run_when_app_unborrowed(
+    app: Weak<AppCell>,
+    foreground: ForegroundExecutor,
+    background: BackgroundExecutor,
+    mut work: impl FnMut(&mut App) + 'static,
+) {
+    let Some(strong) = app.upgrade() else {
+        return;
+    };
+    if let Ok(mut cx) = strong.try_borrow_mut() {
+        work(&mut cx);
+        return;
+    }
+    drop(strong);
+    foreground
+        .spawn(async move {
+            loop {
+                background.timer(std::time::Duration::from_millis(16)).await;
+                let Some(strong) = app.upgrade() else {
+                    return;
+                };
+                if let Ok(mut cx) = strong.try_borrow_mut() {
+                    work(&mut cx);
+                    return;
+                }
+            }
+        })
+        .detach();
+}
+
+impl App {
     #[doc(hidden)]
     pub fn ref_counts_drop_handle(&self) -> impl Sized + use<> {
         self.entities.ref_counts_drop_handle()
@@ -3951,6 +4057,33 @@ mod test {
             app.borrow_origin.get().expect("new origin").0.line(),
             next_line
         );
+    }
+
+    #[gpui::test]
+    fn platform_callback_defers_while_app_is_borrowed(cx: &mut TestAppContext) {
+        let app = cx.app.clone();
+        let foreground = app.borrow().foreground_executor.clone();
+        let background = app.borrow().background_executor.clone();
+        let ran = Rc::new(Cell::new(false));
+        let ran_clone = ran.clone();
+
+        {
+            let _borrow = app.try_borrow_mut().expect("initial borrow");
+            super::run_when_app_unborrowed(
+                Rc::downgrade(&app),
+                foreground,
+                background,
+                move |_cx| {
+                    ran_clone.set(true);
+                },
+            );
+            assert!(!ran.get());
+        }
+
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(20));
+        cx.run_until_parked();
+        assert!(ran.get());
     }
 
     struct RenderCounter(Rc<Cell<usize>>);

@@ -1788,38 +1788,41 @@ mod platform {
     }
 
     pub fn show_not_set_up() {
-        let alert: Option<Retained<AnyObject>> = unsafe { msg_send![class!(NSAlert), new] };
-        let Some(alert) = alert else {
-            return;
-        };
-        let name: Retained<NSString> = unsafe {
-            let info: Retained<AnyObject> = msg_send![class!(NSProcessInfo), processInfo];
-            msg_send![&*info, processName]
-        };
-        let title = NSString::from_str(super::NOT_SET_UP_TITLE);
-        let detail = NSString::from_str(&format!(
-            "This copy of {name} doesn't have an update feed, so it can't check for new versions. Get newer versions from wherever you got this one."
-        ));
-        let ok = NSString::from_str("OK");
-        unsafe {
-            let _: () = msg_send![&*alert, setMessageText: &*title];
-            let _: () = msg_send![&*alert, setInformativeText: &*detail];
-            let _: Option<Retained<AnyObject>> = msg_send![&*alert, addButtonWithTitle: &*ok];
-            let app: Retained<AnyObject> = msg_send![class!(NSApplication), sharedApplication];
-            let key: Option<Retained<AnyObject>> = msg_send![&*app, keyWindow];
-            let sheet: Option<Retained<AnyObject>> = match &key {
-                Some(window) => msg_send![&**window, attachedSheet],
-                None => None,
+        let token = crate::counted::token();
+        crate::counted::main_queue::later_under(token, std::time::Duration::ZERO, || {
+            let alert: Option<Retained<AnyObject>> = unsafe { msg_send![class!(NSAlert), new] };
+            let Some(alert) = alert else {
+                return;
             };
-            match (key, sheet) {
-                (Some(window), None) => {
-                    let _: () = msg_send![&*alert, beginSheetModalForWindow: &*window, completionHandler: std::ptr::null::<AnyObject>()];
-                }
-                _ => {
-                    let _: isize = msg_send![&*alert, runModal];
+            let name: Retained<NSString> = unsafe {
+                let info: Retained<AnyObject> = msg_send![class!(NSProcessInfo), processInfo];
+                msg_send![&*info, processName]
+            };
+            let title = NSString::from_str(super::NOT_SET_UP_TITLE);
+            let detail = NSString::from_str(&format!(
+                "This copy of {name} doesn't have an update feed, so it can't check for new versions. Get newer versions from wherever you got this one."
+            ));
+            let ok = NSString::from_str("OK");
+            unsafe {
+                let _: () = msg_send![&*alert, setMessageText: &*title];
+                let _: () = msg_send![&*alert, setInformativeText: &*detail];
+                let _: Option<Retained<AnyObject>> = msg_send![&*alert, addButtonWithTitle: &*ok];
+                let app: Retained<AnyObject> = msg_send![class!(NSApplication), sharedApplication];
+                let key: Option<Retained<AnyObject>> = msg_send![&*app, keyWindow];
+                let sheet: Option<Retained<AnyObject>> = match &key {
+                    Some(window) => msg_send![&**window, attachedSheet],
+                    None => None,
+                };
+                match (key, sheet) {
+                    (Some(window), None) => {
+                        let _: () = msg_send![&*alert, beginSheetModalForWindow: &*window, completionHandler: std::ptr::null::<AnyObject>()];
+                    }
+                    _ => {
+                        let _: isize = msg_send![&*alert, runModal];
+                    }
                 }
             }
-        }
+        });
     }
 
     define_class!(

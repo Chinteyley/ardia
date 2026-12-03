@@ -883,13 +883,17 @@ fn open_external(url: &str, background: bool) {
         log::info!("an external link wasn't opened in background mode");
         return;
     }
-    let Some(target) = NSURL::URLWithString(&NSString::from_str(url)) else {
-        return;
-    };
-    unsafe {
-        let workspace: *mut AnyObject = msg_send![objc2::class!(NSWorkspace), sharedWorkspace];
-        let _: bool = msg_send![workspace, openURL: &*target];
-    }
+    let url = url.to_owned();
+    let token = crate::counted::token();
+    crate::counted::main_queue::later_under(token, std::time::Duration::ZERO, move || {
+        let Some(target) = NSURL::URLWithString(&NSString::from_str(&url)) else {
+            return;
+        };
+        unsafe {
+            let workspace: *mut AnyObject = msg_send![objc2::class!(NSWorkspace), sharedWorkspace];
+            let _: bool = msg_send![workspace, openURL: &*target];
+        }
+    });
 }
 
 #[cfg(not(target_os = "macos"))]

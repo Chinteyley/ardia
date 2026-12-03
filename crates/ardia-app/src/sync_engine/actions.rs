@@ -489,19 +489,23 @@ pub mod platform {
     }
 
     pub fn open_url(url: &str) {
-        let (Some(workspace_class), Some(url_class)) =
-            (AnyClass::get(c"NSWorkspace"), AnyClass::get(c"NSURL"))
-        else {
-            return;
-        };
-        unsafe {
-            let workspace: *mut AnyObject = msg_send![workspace_class, sharedWorkspace];
-            let target: Option<Retained<AnyObject>> =
-                msg_send![url_class, URLWithString: &*ns(url)];
-            if let (false, Some(target)) = (workspace.is_null(), target) {
-                let _: bool = msg_send![workspace, openURL: &*target];
+        let url = url.to_owned();
+        let token = crate::counted::token();
+        crate::counted::main_queue::later_under(token, std::time::Duration::ZERO, move || {
+            let (Some(workspace_class), Some(url_class)) =
+                (AnyClass::get(c"NSWorkspace"), AnyClass::get(c"NSURL"))
+            else {
+                return;
+            };
+            unsafe {
+                let workspace: *mut AnyObject = msg_send![workspace_class, sharedWorkspace];
+                let target: Option<Retained<AnyObject>> =
+                    msg_send![url_class, URLWithString: &*ns(&url)];
+                if let (false, Some(target)) = (workspace.is_null(), target) {
+                    let _: bool = msg_send![workspace, openURL: &*target];
+                }
             }
-        }
+        });
     }
 
     pub fn backing_scale() -> f64 {
