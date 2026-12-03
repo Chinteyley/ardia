@@ -180,7 +180,7 @@ struct ResearchView: View {
     case .searching: String(localized: "Searching the web")
     case .reading(let done, let total): String(localized: "Reading \(min(done + 1, total)) of \(total) pages")
     case .writing: String(localized: "Writing your answer")
-    case .done, .failed: ""
+    case .done, .needsChatGPT, .failed: ""
     }
   }
 
