@@ -295,6 +295,11 @@ impl NativeViews {
             .map(|owned| owned.view.focus_handle(cx))
     }
 
+    pub fn shows_page(&self, tab: &TabId, page: Option<NativeViewHandle>) -> bool {
+        page.filter(|page| !page.is_null())
+            .is_some_and(|page| self.slots.get(&(tab.clone(), false)) == Some(&key_of(page)))
+    }
+
     pub fn holds_focus(&self, window: &Window, cx: &App) -> bool {
         let Some(owners) = cx.try_global::<NativeOwners>() else {
             return false;

@@ -2575,7 +2575,11 @@ impl BrowserWindowView {
         if self.focus_split_empty(&tab, window, cx) {
             return;
         }
-        let attached = self.natives.focus(&tab, window, cx);
+        let current = self.shows_current_page(&tab);
+        if !current && self.natives.focus_handle(&tab, cx).is_some() {
+            ardia_telemetry::counts::count("page_focus_skipped_replaced_views");
+        }
+        let attached = current && self.natives.focus(&tab, window, cx);
         log::debug!("refocus page {tab}: native view attached {attached}");
         if attached {
             self.focus_engine_page(tab, restore, window, cx);
@@ -2645,11 +2649,19 @@ impl BrowserWindowView {
         window.refresh();
     }
 
+    fn shows_current_page(&self, tab: &TabId) -> bool {
+        let page = self
+            .host
+            .tab_native_views(tab.clone())
+            .and_then(|views| views.page_view);
+        self.natives.shows_page(tab, page)
+    }
+
     fn ask_to_attach_a_ready_page(&mut self, cx: &mut Context<Self>) {
         let Some((tab, _)) = &self.pending_page_focus else {
             return;
         };
-        let ready = self.natives.focus_handle(tab, cx).is_none()
+        let ready = !self.shows_current_page(tab)
             && self
                 .host
                 .tab_native_views(tab.clone())
@@ -2686,7 +2698,7 @@ impl BrowserWindowView {
             }
             return;
         }
-        if self.natives.focus(&tab, window, cx) {
+        if self.shows_current_page(&tab) && self.natives.focus(&tab, window, cx) {
             if let Some(consent) = self.page_focus_consent.take() {
                 ardia_telemetry::counts::add_for(consent.as_ref(), "page_focus_waits_landed", 1);
             }
