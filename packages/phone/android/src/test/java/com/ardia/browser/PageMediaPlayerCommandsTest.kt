@@ -60,6 +60,25 @@ class PageMediaPlayerCommandsTest {
     }
 
     @Test
+    fun theControlsPauseSendsTheRecordsPauseBeforeTheSoundPauseSoTheRecordStillSeesItsVideoPlaying() {
+        val sent = ArrayList<String>()
+        val command = PageMediaSessionHub.command
+        val pauseAll = PageMediaSessionHub.pauseAll
+        PageMediaSessionHub.command = { shown, name, _ -> sent += "${shown.frame}:$name"; true }
+        PageMediaSessionHub.pauseAll = { sent += "sound:pause" }
+        try {
+            PageMediaSessionHub.publish(PageMediaSessionItem("page", false, true, true, "", "", null, null, 0, 1f, 0.0, 1.0, false, false, playback = 1, frame = "aaaaaaaa"), 15)
+            PageMediaSessionHub.pauseEverywhere(PageMediaSessionHub.shown())
+            PageMediaSessionHub.pauseEverywhere(null)
+            assertEquals(listOf("aaaaaaaa:pause", "sound:pause", "sound:pause"), sent)
+        } finally {
+            PageMediaSessionHub.command = command
+            PageMediaSessionHub.pauseAll = pauseAll
+            PageMediaSessionHub.publish(null, 15)
+        }
+    }
+
+    @Test
     fun theHubDropsAWatcherOnceItIsUnwatchedSoOnlyTheDeviceLogShowsMedia3CallsRelease() {
         val before = PageMediaSessionHub.watching
         repeat(50) {

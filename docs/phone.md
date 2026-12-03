@@ -5029,16 +5029,18 @@ titles and phrases that post links instead.
       core). Without it, Chromium paused a full-screen video on Home, re-paused every play, and played it again on
       return. A Pause from the controls of a video the engine already paused claims it on Android, so that resume on
       return is absorbed and the Pause sticks. A Pause of a video still playing claims nothing: the controls' Pause sends
-      `sound:pause` first, and that pause counts as asked, so the record's pause after it doesn't count it as the
-      engine's. Nothing draws while the page is held, so a video the controls paused while Ardia was away showed the
-      frame from when Ardia left (#6395). Six animation frames after `returned` the page script seeks that one video
-      1 ms past the position it was paused at (1 ms before it at the end of what can be sought), once, which draws the
-      right frame, inline and in full screen. A seek to the exact paused time draws nothing, since Chromium skips it, and
-      so does any seek issued as the app resumes (`returned` arrives about 20 ms after it); one issued a few frames later
-      draws. The checks below run when it seeks. Android only, and only while
-      it is still paused there, unclaimed, in the document, with a finite duration, and the target is in the same
-      seekable range as at the Pause and short of the end, so live streams and moving windows are left alone and it
-      never ends the video; the page sees `seeking`, `timeupdate` and `seeked`, and no play.
+      the record's `pause` first and `sound:pause` after it (`PageMediaSessionHub.pauseEverywhere`), so the record's
+      pause finds that video playing. Nothing draws while the page is held, so a video the controls paused while Ardia
+      was away showed the frame from when Ardia left (#6395). The record's `pause` while away (between `leave` and
+      `returned`) marks the video it paused, the latest one only; its `play`, `playing` or `emptied`, its removal and
+      `pagehide` drop the mark. Six animation frames after `returned`, if no `leave` came in between, the page script
+      seeks the marked video 1 ms past where it is (1 ms before at the end of what can be sought) and drops the mark;
+      after a `leave` the mark waits for the next return. A seek to the exact paused time draws nothing, since Chromium
+      skips it, and so does any seek issued as the app resumes (`returned` arrives about 20 ms after it); one issued a
+      few frames later draws, inline and in full screen. It seeks only a video that is then paused, not ended,
+      unclaimed, in the document, with a finite duration, and whose position and target are in one seekable range short
+      of the end, so live streams are left alone and it never ends the video. Android only; the page sees `seeking`,
+      `timeupdate` and `seeked`, and no play.
     - **Keep playing off.** Every known frame is sent `depart`, as on iPhone (`PageMediaAway`): the page pauses its
       media and answers with how many it paused (Android's transport posts an `answer`, since a WebMessage reply
       carries no return value), `media_paused_on_leaving` counts one per page and `media_departure_answers_late` a
@@ -5101,7 +5103,7 @@ titles and phrases that post links instead.
         on each start.
       - **One Pause.** The controls' Pause and media3's `onTaskRemoved` (it pauses the player) send `sound:pause` to
         every frame that said it sounds, which pauses every audible player, those outside the document and in shadow
-        trees included, and pause the shown record. The same message closes the page media script's 4 s leave window
+        trees included, and pause the shown record, which goes first. The same message closes the page media script's 4 s leave window
         in that frame (Android's transport hands it to the script), so exactly the frames that get the pause drop the
         recovery that could undo it. Leaving with Keep playing off sends `depart` and then `sound:pause`; no leave
         window opens with the setting off, which a test shows.

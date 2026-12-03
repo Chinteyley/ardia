@@ -92,6 +92,11 @@ object PageMediaSessionHub {
         if (shown() != shown) return false
         return command(shown, name, seconds)
     }
+
+    fun pauseEverywhere(shown: PageMediaShown?) {
+        shown?.let { sendFor(it, "pause") }
+        pauseAll()
+    }
 }
 
 data class PageMediaShown(val pageId: String, val frame: String, val playback: Int)

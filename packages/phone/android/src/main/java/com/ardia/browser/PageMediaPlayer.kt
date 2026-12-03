@@ -68,10 +68,7 @@ class PageMediaPlayer(looper: Looper) : SimpleBasePlayer(looper) {
         return Futures.immediateVoidFuture()
     }
 
-    private fun pauseEverywhere() {
-        PageMediaSessionHub.pauseAll()
-        sendShown("pause")
-    }
+    private fun pauseEverywhere() = PageMediaSessionHub.pauseEverywhere(displayed)
 
     private fun sendShown(name: String, seconds: Double? = null) {
         val shown = displayed ?: return
