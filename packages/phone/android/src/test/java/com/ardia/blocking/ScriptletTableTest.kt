@@ -227,6 +227,11 @@ class ScriptletTableTest {
         assertEquals("kept,news.example", listed.getString("constructed"))
         assertEquals("fetch(url).then(adShieldError)", runPage(scriptlets, "example.org", emptyList()).getString("load"))
         assertEquals("fetch(url).then(adShieldError)", runPage(scriptlets, "allrecipes.com.evil.example", emptyList()).getString("load"))
+        listOf("/^(a+)+$/" to "nested", "/(/" to "invalid", "/^(?:a|b)c+$/" to "choice").forEach { (condition, value) ->
+            scriptlets.add(listOf("trusted-replace-argument", "Element.prototype.setAttribute", "1", value, "condition", condition), listOf("slow.example"))
+        }
+        val probes = runPage(scriptlets, "slow.example", listOf("aaaa", "(", "bcc")).getJSONArray("probes")
+        assertEquals(listOf("aaaa", "(", "choice"), List(probes.length()) { probes.getString(it) })
     }
 
     private fun runPage(scriptlets: ScriptletTable, host: String, probes: List<String>): JSONObject {

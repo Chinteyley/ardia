@@ -20,10 +20,47 @@
   }
   if (!chosen.size) return;
 
+  const repeatsAGroupThatVaries = (source, nestedClasses) => {
+    const outer = [];
+    let varies = false;
+    for (let i = 0; i < source.length; i++) {
+      const c = source[i];
+      if (c === "\\") {
+        i++;
+      } else if (c === "[") {
+        let depth = 1;
+        while (depth > 0 && ++i < source.length) {
+          if (source[i] === "\\") i++;
+          else if (source[i] === "]") depth--;
+          else if (source[i] === "[" && nestedClasses) depth++;
+        }
+      } else if (c === "(") {
+        outer.push(varies);
+        varies = false;
+        if (source[i + 1] === "?") {
+          i++;
+          if (source[i + 1] === "<" && (source[i + 2] === "=" || source[i + 2] === "!")) i += 2;
+          else while (i + 1 < source.length && !":=!>".includes(source[i])) i++;
+        }
+      } else if (c === ")") {
+        const next = source[i + 1];
+        if (varies && (next === "*" || next === "+" || next === "{")) return true;
+        varies = outer.pop() || varies || next === "*" || next === "+" || next === "?" || next === "{";
+      } else if (c === "|" || c === "*" || c === "+" || c === "?" || c === "{") {
+        varies = true;
+      }
+    }
+    return false;
+  };
   const toRegExp = (pattern) => {
     const literal = /^\/(.+)\/([dgimsuvy]*)$/.exec(pattern);
-    if (literal) return new RegExp(literal[1], literal[2].replace(/[gy]/g, ""));
-    return new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    if (!literal) return new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    if (repeatsAGroupThatVaries(literal[1], literal[2].includes("v"))) return null;
+    try {
+      return new RegExp(literal[1], literal[2].replace(/[gy]/g, ""));
+    } catch (e) {
+      return null;
+    }
   };
   const options = (list) => {
     const out = {};
@@ -68,12 +105,13 @@
       if (rest.length % 2 !== 0) return;
       const extra = options(rest);
       if (Object.keys(extra).some((key) => key !== "condition")) return;
-      const condition = extra.condition === undefined ? null : toRegExp(extra.condition);
+      const condition = extra.condition === undefined ? undefined : toRegExp(extra.condition);
+      if (condition === null) return;
       const replaced = (args) => {
         const at = index >= 0 ? index : args.length + index;
         if (at < 0 || at >= args.length) return args;
         const value = args[at];
-        if (condition !== null && !(typeof value === "string" && matches(condition, value))) return args;
+        if (condition !== undefined && !(typeof value === "string" && matches(condition, value))) return args;
         const out = arrayFrom(args);
         out[at] = replacement.value;
         return out;
