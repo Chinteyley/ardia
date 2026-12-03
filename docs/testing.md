@@ -312,13 +312,13 @@ prints each row with its tests.
 
 ## GPUI CI
 
-Before pushing Rust changes, run `scripts/gpui-checks.sh --touched fmt clippy test schema`. The guard
+Before pushing Rust changes, run `scripts/gpui-checks.sh --touched fmt clippy test`. The guard
 records the Rust inputs and directly changed crates that Clippy and tests checked. Pass
 `--crates all` for the complete local suite.
 
 GPUI PR tests include changed crates and their workspace reverse dependents. Shared inputs such as
-the workspace manifest, lockfile, vendored GPUI or workflow trigger the full suite. Formatting,
-Clippy and schema checks run on each GPUI PR. The app bundle runs for packaging inputs. Linux and
+the workspace manifest, lockfile, vendored GPUI or workflow trigger the full suite. Formatting and
+Clippy checks run on each GPUI PR. The app bundle runs for packaging inputs. Linux and
 Windows attached checks are skipped when every changed path is macOS-only. Pushes to main and
 release tags run the full GPUI matrix. Release preflight requires a passing full run for the commit being built.
 

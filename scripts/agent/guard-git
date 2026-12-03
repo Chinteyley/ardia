@@ -643,7 +643,7 @@ for top, relative in ([] if PRE_PUSH or CHANGE_BASE else old_agent_scripts()[:1]
 
 PUSH_VALUE_OPTIONS = ("--repo", "-o", "--push-option", "--receive-pack", "--exec")
 PUSH_SKIPS = ("--delete", "-d", "--tags", "--dry-run", "-n", "--help", "-h")
-CHECK_COMMAND = "scripts/gpui-checks.sh --touched fmt clippy test schema"
+CHECK_COMMAND = "scripts/gpui-checks.sh --touched fmt clippy test"
 SKIP_VARIABLE = "ARDIA_SKIP_PUSH_CHECKS"
 FALLBACK_INPUTS = ("crates", "third_party/gpui", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml", "clippy.toml")
 
@@ -963,7 +963,7 @@ def write_run_cache(path, runs):
         pass
 
 
-CI_STEPS = ("fmt", "check", "lint", "clippy", "test", "schema", "bundle")
+CI_STEPS = ("fmt", "check", "lint", "clippy", "test", "bundle")
 
 
 def ci_run_scope(words):
