@@ -18,8 +18,6 @@ class PageMediaFloat(
 
         fun exitFullscreen(pageId: String)
 
-        fun exitFullscreenOnReturn(pageId: String)
-
         fun pause(pageId: String)
 
         fun closeWindow()
@@ -92,7 +90,7 @@ class PageMediaFloat(
     }
 
     fun layoutChanged() {
-        val shown = lastParams ?: return
+        val shown = lastParams?.takeIf { supported() } ?: return
         if (!io.params(shown)) lastParams = null
     }
 
@@ -171,7 +169,6 @@ class PageMediaFloat(
 
     private fun closed(pageId: String) {
         io.pause(pageId)
-        io.exitFullscreenOnReturn(pageId)
         settleParams()
     }
 

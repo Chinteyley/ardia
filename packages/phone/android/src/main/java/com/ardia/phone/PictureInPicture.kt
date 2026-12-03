@@ -78,10 +78,6 @@ object PictureInPicture {
             fullscreen?.exitShown(pageId)
         }
 
-        override fun exitFullscreenOnReturn(pageId: String) {
-            fullscreen?.exitOnceResized(pageId)
-        }
-
         override fun pause(pageId: String) {
             floatingCommand(pageId, "pause", null)
         }

@@ -5118,14 +5118,15 @@ titles and phrases that post links instead.
         close's pause name the frame and playback the record had when the window opened, as the session's commands do,
         so they reach that video or nothing (Play now checks the playback too), and its own Pause ends the leave
         window's recovery. Expanding the window leaves full screen on the tab already shown, still playing (it doesn't
-        reopen the tab: the floating page is always the shown one). Closing it pauses the video at once and leaves full screen when Ardia is back at full
-        size, as Chrome does (it leaves when you return): the host exits on the first frame after its view grows from
-        the window's size (`FullscreenHost.exitOnceResized`). Android stops the activity before it reports the close,
-        and a WebView told to leave full screen then, or at `onResume` while the window is still the window's size,
-        kept the page in full screen at 595×335 and drew nothing on return (POCO F4). When Android destroys the
-        activity while a page is in full screen, floating or not, the next activity hosts that page's full-screen view
-        again on `onResume` (`FullscreenHost.leaveBehind`), unless the page left full screen or closed first, so Back
-        leaves it as usual. A window Android pins after the page already left full
+        reopen the tab: the floating page is always the shown one). Closing it pauses the video and leaves the page in full screen, so coming back to Ardia
+        shows the paused video where it stopped and Back leaves full screen as usual. Chrome leaves full screen when
+        you return instead, but a WebView told to leave full screen at the close (Android stops the activity before it
+        reports one), at `onResume` (the window is still the floating window's size) or on the first frame after the
+        full-screen view grows (the page view can still be small) kept the page in full screen at 595×335 and drew
+        nothing (POCO F4), and only a later hide and show applied it. When Android destroys the activity while a page
+        is in full screen, floating or not, the next activity hosts that page's full-screen view again on `onResume`
+        (`FullscreenHost.leaveBehind`), unless the page left full screen or closed first, or another page is in full
+        screen by then (the left-behind one is told to leave). A window Android pins after the page already left full
         screen closes at once. A page whose wrapper around an iframe went full screen doesn't float (no document holds the
         video).
       - **The other pages.** Entering counts as leaving Ardia for every other page (`PageMediaBackground.left(sparing)`),
