@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -18,7 +19,8 @@ internal object FullscreenRotation {
 class FullscreenHost {
     private var shown: FullscreenVideo? = null
     private var shownPage: String? = null
-    private var leftBehind: FullscreenVideo? = null
+    private var leftBehind: Pair<FullscreenVideo, String?>? = null
+    private var exitOnceResized: ViewTreeObserver.OnPreDrawListener? = null
     private var frame: FrameLayout? = null
     private var activity: Activity? = null
     private var heldOrientation: Int? = null
@@ -30,6 +32,29 @@ class FullscreenHost {
 
     fun exitShown(pageId: String) {
         if (shownPage == pageId) shown?.exit()
+    }
+
+    fun exitOnceResized(pageId: String) {
+        val holder = frame?.takeIf { shownPage == pageId } ?: return
+        stopExitOnceResized()
+        val closedWidth = holder.width
+        val closedHeight = holder.height
+        val listener = object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (holder.width == closedWidth && holder.height == closedHeight) return true
+                stopExitOnceResized()
+                exitShown(pageId)
+                return true
+            }
+        }
+        exitOnceResized = listener
+        holder.viewTreeObserver.addOnPreDrawListener(listener)
+    }
+
+    private fun stopExitOnceResized() {
+        val listener = exitOnceResized ?: return
+        exitOnceResized = null
+        frame?.viewTreeObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(listener)
     }
 
     fun show(activity: Activity?, video: FullscreenVideo, pageId: String? = null) {
@@ -60,6 +85,7 @@ class FullscreenHost {
     }
 
     fun hide(reason: String = "replaced") {
+        stopExitOnceResized()
         val holder = frame
         val activity = activity
         val held = heldOrientation
@@ -84,19 +110,21 @@ class FullscreenHost {
 
     fun leaveBehind(activity: Activity) {
         val video = shown?.takeIf { this.activity === activity } ?: return
+        val page = shownPage
         hide("the activity detached")
-        leftBehind = video
+        leftBehind = video to page
     }
 
     fun ended(video: FullscreenVideo?, reason: String) {
         if (video == null) return
-        if (shown === video) hide(reason) else if (leftBehind === video) leftBehind = null
+        if (shown === video) hide(reason) else if (leftBehind?.first === video) leftBehind = null
     }
 
-    fun exitLeftBehind() {
-        val video = leftBehind ?: return
+    fun showLeftBehind(activity: Activity?) {
+        val (video, page) = leftBehind ?: return
+        activity ?: return
         leftBehind = null
-        video.exit()
+        show(activity, video, page)
     }
 
     fun contentRect(aspect: Double): android.graphics.Rect? {
