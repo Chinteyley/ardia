@@ -377,7 +377,6 @@ class PageView(context: Context, appContext: AppContext) : ExpoView(context, app
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         applyObscuredInsets()
-        if (oldw > 0 && w != oldw) drawn.reset()
         lab { "page view ${page?.id ?: pageId} size ${oldw}x$oldh -> ${w}x$h" }
     }
 

@@ -45,6 +45,7 @@ class PageMediaFloat(
     private var manualEntry: String? = null
     private var floating: String? = null
     private var ending: String? = null
+    private var exitsOnReturn: String? = null
     private var leaveHinted = false
     private var offeredOnLeave: Pair<String, Boolean>? = null
     private var lastParams: PageMediaFloatParams? = null
@@ -60,6 +61,7 @@ class PageMediaFloat(
 
     fun forget(pageId: String) {
         videos.remove(pageId)
+        if (exitsOnReturn == pageId) exitsOnReturn = null
         if (fullscreenPage == pageId) fullscreenPage = null
         if (floating == pageId) io.closeWindow()
         settleParams()
@@ -83,6 +85,7 @@ class PageMediaFloat(
     }
 
     fun fullscreenEnded(pageId: String) {
+        if (exitsOnReturn == pageId) exitsOnReturn = null
         if (fullscreenPage != pageId) return
         fullscreenPage = null
         if (floating == pageId) io.closeWindow()
@@ -106,6 +109,10 @@ class PageMediaFloat(
 
     fun resumed() {
         leaveHinted = false
+        exitsOnReturn?.let {
+            exitsOnReturn = null
+            io.exitFullscreen(it)
+        }
         val pageId = ending ?: return
         ending = null
         expanded(pageId)
@@ -154,6 +161,7 @@ class PageMediaFloat(
         manualEntry = null
         floating = null
         ending = null
+        exitsOnReturn = null
         leaveHinted = false
         offeredOnLeave = null
         lastParams = null
@@ -169,7 +177,7 @@ class PageMediaFloat(
 
     private fun closed(pageId: String) {
         io.pause(pageId)
-        io.exitFullscreen(pageId)
+        exitsOnReturn = pageId
         settleParams()
     }
 

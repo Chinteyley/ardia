@@ -5118,10 +5118,9 @@ titles and phrases that post links instead.
         close's pause name the frame and playback the record had when the window opened, as the session's commands do,
         so they reach that video or nothing (Play now checks the playback too), and its own Pause ends the leave
         window's recovery. Expanding the window leaves full screen on the tab already shown, still playing (it doesn't
-        reopen the tab: the floating page is always the shown one). The page view confirms it's drawn again when its
-        width changes, as it does entering and leaving the window: the browsing screen can mount a new cover for its tab
-        while the window is small, and without a fresh drawn report that cover stayed over the page (POCO F4). Closing it pauses the video and leaves full screen; the close pauses first, and the
-        record is unchanged by the exit, so the pause still lands. A window Android pins after the page already left full
+        reopen the tab: the floating page is always the shown one). Closing it pauses the video at once and leaves full screen when Ardia is next resumed:
+        Android stops the activity before it reports the close, and a WebView told to leave full screen while it's
+        paused kept the page in full screen at the window's size, drawing nothing on return (POCO F4). A window Android pins after the page already left full
         screen closes at once. A page whose wrapper around an iframe went full screen doesn't float (no document holds the
         video).
       - **The other pages.** Entering counts as leaving Ardia for every other page (`PageMediaBackground.left(sparing)`),
