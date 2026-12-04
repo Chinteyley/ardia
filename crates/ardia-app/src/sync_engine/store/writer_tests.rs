@@ -2155,3 +2155,39 @@ fn a_snapshot_the_store_would_refuse_to_load_is_never_written() {
         SMALL_CAP
     );
 }
+
+#[test]
+fn bytes_limit_scales_with_snapshot_size_after_compaction_and_reopen() {
+    use super::writer::{BYTES_LIMIT, MAX_COMPACT_BYTES_LIMIT};
+    let at = tempfile::tempdir().unwrap();
+    let fs: Arc<dyn Durable> = Arc::new(RealFs);
+    let mut store = SyncStore::open(at.path(), fs.clone()).unwrap();
+    store
+        .install(Generation {
+            setup: Some("su-1".into()),
+            device: Some("DEV1".into()),
+            doc: on_doc(),
+            scopes: Scopes::new(),
+            sgens: BTreeMap::new(),
+            clock: None,
+            effects: Vec::new(),
+            carry_effects: false,
+            keys: Some(keys()),
+        })
+        .unwrap();
+    assert_eq!(store.bytes_limit(), BYTES_LIMIT);
+    let big = bulky_scope("a", 1000);
+    commit_scope(&mut store, "a", &big).unwrap();
+    let base = store.head().id;
+    store.compact(base).unwrap();
+    let scaled = store.bytes_limit();
+    assert!(
+        scaled > BYTES_LIMIT,
+        "expected > {BYTES_LIMIT}, got {scaled}"
+    );
+    assert!(scaled <= MAX_COMPACT_BYTES_LIMIT);
+    drop(store);
+    let mut reopened = SyncStore::open(at.path(), fs).unwrap();
+    reopened.unlock(keys()).unwrap();
+    assert_eq!(reopened.bytes_limit(), scaled);
+}

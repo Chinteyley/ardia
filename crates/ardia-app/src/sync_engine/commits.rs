@@ -476,13 +476,7 @@ impl Writer {
                     if unchanged {
                         return;
                     }
-                    deltas.push(Entry::delta_from(
-                        name,
-                        &sgen,
-                        state,
-                        head.scopes.get(name),
-                        &token,
-                    ));
+                    deltas.push(Entry::delta(name, &sgen, state, &token));
                     owed.push(token);
                 };
                 for (name, state) in scopes.iter_mut() {

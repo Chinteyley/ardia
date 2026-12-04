@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use ardia_state::sync::SyncDoc;
-use ardia_state::sync_engine::scope::{FileMeta, LogFile, ScopeState, SyncRecord};
+use ardia_state::sync_engine::scope::{LogFile, ScopeState, SyncRecord};
 use ardia_state::sync_engine::sync_core::SyncKeys;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -92,8 +92,6 @@ pub enum Entry {
         sgen: Sgen,
         records: BTreeMap<String, Option<SyncRecord>>,
         base: BTreeMap<String, Option<String>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        files: Option<BTreeMap<String, Option<FileMeta>>>,
         rest: Value,
     },
     Applying {
@@ -121,33 +119,6 @@ impl Entry {
     }
 
     pub fn delta(scope: &str, sgen: &str, state: &ScopeState, owed: &Owed) -> Entry {
-        Self::delta_from(scope, sgen, state, None, owed)
-    }
-
-    pub fn delta_from(
-        scope: &str,
-        sgen: &str,
-        state: &ScopeState,
-        before: Option<&ScopeState>,
-        owed: &Owed,
-    ) -> Entry {
-        let (files, rest) = match before {
-            Some(before) => {
-                let mut diff = BTreeMap::new();
-                for (key, meta) in &state.files {
-                    if before.files.get(key) != Some(meta) {
-                        diff.insert(key.clone(), Some(meta.clone()));
-                    }
-                }
-                for key in before.files.keys() {
-                    if !state.files.contains_key(key) {
-                        diff.insert(key.clone(), None);
-                    }
-                }
-                (Some(diff), state.rest_value_without_files())
-            }
-            None => (None, state.rest_value()),
-        };
         Entry::Delta {
             scope: scope.to_owned(),
             sgen: sgen.to_owned(),
@@ -161,8 +132,7 @@ impl Entry {
                 .iter()
                 .map(|key| (key.clone(), state.base.get(key).cloned()))
                 .collect(),
-            files,
-            rest,
+            rest: state.rest_value(),
         }
     }
 

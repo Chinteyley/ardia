@@ -28,7 +28,7 @@ use super::model::{
 
 pub const FRAMES_LIMIT: u64 = 400;
 pub const BYTES_LIMIT: u64 = 1_000_000;
-pub const MAX_COMPACT_BYTES_LIMIT: u64 = 16_000_000;
+pub const MAX_COMPACT_BYTES_LIMIT: u64 = 8_000_000;
 pub const COMPACT_EVERY_MS: i64 = 60 * 60_000;
 pub const STORE_DIR: &str = "sync";
 
@@ -966,6 +966,43 @@ impl SyncStore {
         Ok(unconfirmed)
     }
 
+    fn commit_snapshot(
+        &mut self,
+        generation: u64,
+        bytes: &[u8],
+        next_head: Head,
+        next_keys: Option<Arc<SyncKeys>>,
+        setup_changed: bool,
+        consent: Option<&Consent>,
+    ) -> Result<HeadId, CommitError> {
+        let unconfirmed = self.publish_snapshot_bytes(generation, bytes, consent)?;
+        let old = self.initialized.then_some(self.head.id.generation);
+        self.head = next_head;
+        self.keys = next_keys;
+        self.initialized = true;
+        self.last_hash = hash_hex(bytes);
+        self.bytes = 0;
+        self.snapshot_bytes = bytes.len() as u64;
+        self.compacted_at = now_ms();
+        self.acks_queued.clear();
+        self.pending_read = None;
+        if setup_changed {
+            self.clear_dirty_on_confirm = Some(self.owe_seq);
+        }
+        if let Some(old) = old.filter(|old| *old != generation) {
+            let old_dir = self.root.join(gen_dir(old));
+            self.unsynced
+                .retain(|pending| !pending.starts_with(&old_dir));
+            self.remove_on_confirm.push(old_dir);
+        }
+        debug_assert!(
+            invariants::after_commit(&self.head).is_ok(),
+            "{:?}",
+            invariants::after_commit(&self.head)
+        );
+        self.finish(unconfirmed)
+    }
+
     fn write_measured_generation(
         &mut self,
         generation: u64,
@@ -987,9 +1024,6 @@ impl SyncStore {
         let encoded = encode(&header, generation, 0, sealing)
             .ok_or_else(|| CommitError::Io("the generation couldn't be sealed".into()))?;
         debug_assert_eq!(Some(encoded.bytes.len() as u64), measured);
-        let unconfirmed =
-            self.publish_snapshot_bytes(generation, &encoded.bytes, consent.as_ref())?;
-        let old = self.initialized.then_some(self.head.id.generation);
         let setup_changed = next.setup != self.head.setup;
         let keys = next.keys;
         let folding = if next.setup.is_some() {
@@ -997,30 +1031,14 @@ impl SyncStore {
         } else {
             Folding::from_generation(&header, Scopes::new(), BTreeMap::new(), None)
         };
-        self.head = folding.head();
-        self.keys = keys;
-        self.initialized = true;
-        self.last_hash = hash_hex(&encoded.bytes);
-        self.snapshot_bytes = encoded.bytes.len() as u64;
-        self.bytes = 0;
-        self.compacted_at = now_ms();
-        self.acks_queued.clear();
-        self.pending_read = None;
-        if setup_changed {
-            self.clear_dirty_on_confirm = Some(self.owe_seq);
-        }
-        if let Some(old) = old.filter(|old| *old != generation) {
-            let old_dir = self.root.join(gen_dir(old));
-            self.unsynced
-                .retain(|pending| !pending.starts_with(&old_dir));
-            self.remove_on_confirm.push(old_dir);
-        }
-        debug_assert!(
-            invariants::after_commit(&self.head).is_ok(),
-            "{:?}",
-            invariants::after_commit(&self.head)
-        );
-        self.finish(unconfirmed)
+        self.commit_snapshot(
+            generation,
+            &encoded.bytes,
+            folding.head(),
+            keys,
+            setup_changed,
+            consent.as_ref(),
+        )
     }
 
     fn carried(&self, all: bool) -> Vec<Listed> {
@@ -1207,10 +1225,7 @@ impl SyncStore {
         let encoded = encode(&header, generation, 0, sealing)
             .ok_or_else(|| CommitError::Io("the generation couldn't be sealed".into()))?;
         debug_assert_eq!(Some(encoded.bytes.len() as u64), measured);
-        let unconfirmed =
-            self.publish_snapshot_bytes(generation, &encoded.bytes, consent.as_ref())?;
-        let old = self.initialized.then_some(head.id.generation);
-        self.head = Head {
+        let next_head = Head {
             id: HeadId { generation, n: 0 },
             setup: head.setup,
             device: head.device,
@@ -1221,25 +1236,15 @@ impl SyncStore {
             effects: Arc::new(header.effects),
             locked: false,
         };
-        self.initialized = true;
-        self.last_hash = hash_hex(&encoded.bytes);
-        self.bytes = 0;
-        self.snapshot_bytes = encoded.bytes.len() as u64;
-        self.compacted_at = now_ms();
-        self.acks_queued.clear();
-        self.pending_read = None;
-        if let Some(old) = old.filter(|old| *old != generation) {
-            let old_dir = self.root.join(gen_dir(old));
-            self.unsynced
-                .retain(|pending| !pending.starts_with(&old_dir));
-            self.remove_on_confirm.push(old_dir);
-        }
-        debug_assert!(
-            invariants::after_commit(&self.head).is_ok(),
-            "{:?}",
-            invariants::after_commit(&self.head)
-        );
-        let compacted = self.finish(unconfirmed)?;
+        let keys = self.keys.clone();
+        let compacted = self.commit_snapshot(
+            generation,
+            &encoded.bytes,
+            next_head,
+            keys,
+            false,
+            consent.as_ref(),
+        )?;
         self.sweep_legacy(compacted.generation);
         Ok(compacted)
     }
